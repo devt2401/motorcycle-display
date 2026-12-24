@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Live ride preview</title>
-<meta name="claude:search" content="A realistic 3D view of a small motorcycle navigation display on a fuel tank at dusk. The phone starts in the rider's pocket and can be shown on the handlebar. Both screens follow the same simulated ride from Bandstand to Marine Drive in Mumbai, with a moving map, turns, speed and traffic colours. Choose from five mounting positions and three routes, change the playback speed, skip to the next turn or move the camera.">
+<title>Ride preview</title>
+<meta name="description" content="A simulated ride from Bandstand to Marine Drive with the display on a motorcycle. Choose the mount, route and camera.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:dark}
@@ -15,26 +15,26 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #view{touch-action:pan-y;cursor:grab}#view:active{cursor:grabbing}
 header{position:absolute;left:24px;top:20px;pointer-events:none;text-shadow:0 1px 8px #000a}
 h1{font-size:28px;line-height:32px;font-weight:500;margin:0}
-p{margin:4px 0 0;max-width:46ch}
+p{margin:4px 0 0;max-width:28ch;text-wrap:pretty}
 footer{position:absolute;inset:auto 0 0;padding:48px 24px 16px;background:linear-gradient(#0000,#0b0e13e6 45%);pointer-events:none}
 footer>*{pointer-events:auto}
-.bar{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center}
 .set{display:flex;gap:4px}
-button{font:inherit;font-weight:600;min-height:44px;padding:8px 11px;border-radius:8px;border:1px solid #ffffff40;background:#12171fcc;color:inherit;cursor:pointer;transition:background-color 150ms,border-color 150ms;white-space:nowrap}
-select{font:inherit;font-weight:600;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid #ffffff40;background:#12171f;color:inherit;cursor:pointer}label{display:flex;align-items:center;gap:8px}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid #ffffff40;background:#12171fcc;color:inherit;cursor:pointer;transition:background-color 150ms,border-color 150ms;white-space:nowrap}
+select{font:inherit;font-weight:600;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid #ffffff40;background:#12171f;color:inherit;cursor:pointer}label{display:flex;align-items:center;gap:8px}
 button:hover,select:hover{border-color:#fff}button[aria-pressed=true]{background:#f3f1ec;color:#12171f;border-color:#f3f1ec}
 button:focus-visible,select:focus-visible,#view:focus-visible{outline:3px solid #6db6ff;outline-offset:2px}
 #note{font-size:14px;line-height:20px;text-align:center;margin:12px auto 0;max-width:none;color:#d2d0ca}
 #note a{color:inherit}
 #wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
-@media(max-width:700px){header{left:16px;top:14px}h1{font-size:24px;line-height:28px}header p{font-size:14px;line-height:20px;margin-top:2px}label{font-size:14px;gap:6px}select{padding:8px 6px;font-size:16px;max-width:200px}footer{padding:32px 12px 10px}.bar{gap:6px 12px}button{padding:8px 10px;font-size:15px}#note{font-size:13px;line-height:18px;margin-top:8px}}
+@media(max-width:700px){header{left:16px;top:14px}h1{font-size:24px;line-height:28px}header p{max-width:46ch;font-size:14px;line-height:20px;margin-top:2px}label{font-size:14px;gap:6px}select{padding:8px 6px;font-size:16px;max-width:200px}footer{padding:32px 12px 10px}.bar{gap:6px 12px}button{padding:8px;font-size:15px}#note{font-size:13px;line-height:18px;margin-top:8px}}
 </style>
 </head>
 <body>
 <main>
   <canvas id="road" aria-hidden="true"></canvas>
   <canvas id="view" tabindex="0" role="img" aria-label="A navigation display mounted on a motorcycle, following a simulated ride"></canvas>
-  <header><h1>Live ride preview</h1><p>Bandstand to Marine Drive</p><p id="why" role="status"></p></header>
+  <header><h1>Ride preview</h1><p>Bandstand to Marine Drive</p><p id="why" role="status"></p></header>
   <div id="wait">Loading the scene</div>
   <footer id="foot">
     <div class="bar">

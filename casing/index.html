@@ -15,7 +15,7 @@ header,section{padding-inline:max(16px,calc((100vw - 1160px)/2))}
 h1{font-size:clamp(32px,5vw,44px);line-height:1.1;margin:0;font-weight:500}
 h2{font-size:28px;line-height:36px;margin:0;font-weight:500}
 h3{font-size:17px;line-height:24px;margin:0;font-weight:600}
-p{margin:0;max-width:66ch}
+p{margin:0;max-width:66ch;text-wrap:pretty}
 .soft{color:var(--soft)}
 #studio header p{margin-top:8px}
 section{padding-block:64px;display:grid;gap:24px}
@@ -43,7 +43,7 @@ button:focus-visible,[role=button]:focus-visible,a:focus-visible{outline:3px sol
 .pages svg{border-radius:8px}figure{margin:0}figcaption{margin-top:8px;font-size:15px;line-height:20px;color:var(--soft)}
 .flat{display:grid;grid-template-columns:repeat(5,1fr);gap:24px}
 .flat path{fill:var(--ink);fill-rule:evenodd}
-.flat h3{margin-top:12px}.flat p{font-size:15px;line-height:20px}
+.flat h3{margin-top:8px}.flat p{font-size:15px;line-height:20px}
 .card{background:var(--card)}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:48px}
 dl{margin:16px 0 0}
@@ -59,7 +59,7 @@ a{color:inherit;text-underline-offset:3px}
 #detail{min-height:236px}#detail p{margin-top:8px}#detail h3{font-size:22px;line-height:28px}
 #partlist{list-style:none;margin:24px 0 0;padding:0;border-top:1px solid var(--line)}
 #partlist li{border-bottom:1px solid var(--line)}
-#partlist button{width:100%;display:flex;gap:16px;text-align:left;border:0;border-radius:0;padding:10px 8px;font-weight:500}
+#partlist button{width:100%;display:flex;gap:16px;text-align:left;border:0;border-radius:0;padding:12px 8px;font-weight:500}
 #partlist span{width:20px;color:var(--soft);text-align:right}
 #partlist button[aria-pressed=true]{border-radius:8px}#ways button[aria-pressed=true],#partlist button[aria-pressed=true]{color:var(--bg)}#partlist button[aria-pressed=true] span{color:inherit}
 @media(max-width:860px){.apart{grid-template-columns:minmax(0,1fr)}.dims,.cols{grid-template-columns:minmax(0,1fr)}.flat,.pages{grid-template-columns:1fr 1fr}section{padding-block:48px}}

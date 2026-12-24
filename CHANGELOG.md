@@ -16,6 +16,11 @@ The project was made on 22 December 2026 and put on GitHub on 24 December, so wo
 - Pictures of the 2D model, and links to the Velxio project
 - [Web page](https://devt2401.github.io/motorcycle-display/casing/) for using the 2D model without downloading it
 
+### Changed
+- Tidier spacing and plainer wording on the 2D model, ride and 3D pages
+- The note on the ride page no longer runs across the display
+- The build guide and README are written for anyone, not just the owner
+
 ## 22 December 2026
 
 | Version | What changed |

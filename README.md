@@ -4,10 +4,32 @@ A 2.8 inch touchscreen for a motorcycle that shows directions, music and ride in
 
 **Status:** the code runs in the Velxio simulator with sample data. Nothing has been built yet, so the phone link, the case and outdoor use are untested.
 
+![The 2D model: display beside a linked phone](images/display.png)
+
+## 2D model
+
+Download this repo and open `casing/index.html` in a browser to use it. You can tap through the screens, press the power button, change the frame colour and take the display apart.
+
+| Pulled apart | Cut through the middle |
+| :-: | :-: |
+| <img src="images/layers-apart.png" alt="Nine parts floating apart, from the front plate to the screws" width="360"> | <img src="images/layers-cut.png" alt="A slice through the case showing the parts inside" width="360"> |
+
+Parts from front to back: front plate, clear film and seal, touchscreen, power button, ESP32-C3 and backlight switch, USB-C cable, frame with four nuts, back plate, four screws. Heights inside are estimates until real parts are measured.
+
+<details>
+<summary>All 16 screens and the back view</summary>
+
+![Every screen in the design](images/screens.png)
+
+![Back of the case with the mount](images/display-back.png)
+
+Some settings shown here are in the design only. The [display code changelog](moto-nav/CHANGELOG.md) lists what works in the code.
+
+</details>
+
 ## Try it
 
 - **In the simulator:** open the [Velxio project](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a) and press Run, or load `moto-nav/moto-nav.vlx` into Velxio yourself.
-- **The design:** download this repo and open `casing/index.html` in a browser. It shows every screen, the case sizes and each layer inside.
 - **On real parts:** follow the [build guide](build-guide.md). It covers parts, wiring, the case and fitting it to the bike.
 
 Before uploading to a real board, set `SIMULATOR` to `false` in `moto-nav.ino`. Never connect 12 V to the board.
@@ -22,6 +44,7 @@ Before uploading to a real board, set `SIMULATOR` to `false` in `moto-nav.ino`. 
 | `ride/` | A preview of the phone map and display running together. `draft/` is an unfinished rider's view |
 | `app/` | An early phone app for fuel, parts and service records. On hold |
 | `bike-nav.ino`, `model/` | The first version, made for a different board. Kept for reference |
+| `images/` | Pictures of the 2D model |
 | `build-guide.md` | Parts, wiring, build steps, later features and practice tasks |
 
 The `product/` and `ride/` pages load Three.js from the internet. If a browser won't run them straight from the folder, serve the folder with any local web server.

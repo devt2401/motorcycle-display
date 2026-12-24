@@ -1,16 +1,16 @@
 # Motorcycle display
 
-A 2.8 inch touchscreen for a motorcycle that shows directions, music and ride information. It runs on an ESP32-C3, takes power from the bike's USB port, and fits in a 3D-printed case of 119 × 64 × 17 mm.
+This is a 2.8 inch touchscreen that shows directions, music and ride information on a motorcycle. It runs on an ESP32-C3, takes power from the bike's USB port, and fits in a 3D-printed case of 119 × 64 × 17 mm.
 
 **Status:** the code runs in the Velxio simulator with sample data. Nothing has been built yet, so the phone link, the case and outdoor use are untested.
 
 [![The 2D model: display beside a linked phone](images/display.png)](https://devt2401.github.io/motorcycle-display/casing/)
 
-**[Open the 2D model](https://devt2401.github.io/motorcycle-display/casing/)** · **[Run the code on Velxio](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a)** · [Read the code](moto-nav/moto-nav.ino) · [Build guide](build-guide.md) · [Changelog](CHANGELOG.md)
+Try the [2D model](https://devt2401.github.io/motorcycle-display/casing/) in your browser, or [run the code on Velxio](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a). To build one, follow the [build guide](build-guide.md). The [changelog](CHANGELOG.md) lists every version.
 
 ## 2D model
 
-[Open it in your browser](https://devt2401.github.io/motorcycle-display/casing/), or download this repo and open `casing/index.html`. You can tap through the screens, press the power button, change the frame colour and take the display apart.
+In the [2D model](https://devt2401.github.io/motorcycle-display/casing/) you can tap through the screens, press the power button, change the frame colour and take the display apart.
 
 | Pulled apart | Cut through the middle |
 | :-: | :-: |
@@ -29,10 +29,9 @@ Some settings shown here are in the design only. The [display code changelog](mo
 
 </details>
 
-## Try it
+## Using the code
 
-- **In the simulator:** open the [Velxio project](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a) and press Run, or load `moto-nav/moto-nav.vlx` into Velxio yourself.
-- **On real parts:** follow the [build guide](build-guide.md). It covers parts, wiring, the case and fitting it to the bike.
+Press Run in the Velxio project, or load `moto-nav/moto-nav.vlx` into Velxio yourself.
 
 Before uploading to a real board, set `SIMULATOR` to `false` in `moto-nav.ino`. Never connect 12 V to the board.
 

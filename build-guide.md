@@ -145,7 +145,7 @@ Build the ESP32 version first. Move to a Pi only if you want the full Google Map
 
 ## Learn the code
 
-These 21 videos are in your YouTube Watch Later in this order. They were chosen by title and channel, not watched in full.
+These 21 videos are in learning order. They were chosen by title and channel, not watched in full.
 
 | Videos | Topic | Where you'll see it in moto-nav.ino |
 | :- | :- | :- |
@@ -175,9 +175,9 @@ Do these in Velxio, one at a time. Guess what will happen before you press Run.
 
 When you can do the last two without help, you can write a new page for this project yourself. Bluetooth is harder, so leave it until then.
 
-## Files on your computer
+## Files
 
-  - bike-nav/moto-nav/moto-nav.ino: the display code, with its road data in route.h
-  - bike-nav/moto-nav/moto-nav.vlx: the Velxio project
-  - bike-nav/casing/case.js: the case sizes
-  - bike-nav/casing/print: the 3D-print files (STL), with casing-cut.svg beside the folder if you ever want to laser-cut it
+  - moto-nav/moto-nav.ino: the display code, with its road data in route.h
+  - moto-nav/moto-nav.vlx: the Velxio project
+  - casing/case.js: the case sizes
+  - casing/print: the 3D-print files (STL), with casing-cut.svg beside the folder if you ever want to laser-cut it

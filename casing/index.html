@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motorcycle display</title>
+<meta name="claude:search" content="The final 2D design of a low-cost motorcycle touchscreen. A gloss black front in a slim coloured metal-look frame, with a round power button and a working screen for navigation with traffic and route choice, music, ride, bike and settings. Shows the front, back and side, a linked phone, three frame colours, a dimensioned drawing, the layers to cut, parts and software. A product drawing and build sheet for an ESP32 gadget.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f5,#141415);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#171717,#ededed);--soft:light-dark(#525252,#a8a8ad);--line:light-dark(#1717171f,#ededed24);--blue:light-dark(#0a63d8,#5aa9ff);--ease:cubic-bezier(.22,1,.36,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/28px Barlow,Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+header,section{padding-inline:max(16px,calc((100vw - 1160px)/2))}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.1;margin:0;font-weight:500}
+h2{font-size:28px;line-height:36px;margin:0;font-weight:500}
+h3{font-size:17px;line-height:24px;margin:0;font-weight:600}
+p{margin:0;max-width:66ch}
+.soft{color:var(--soft)}
+#studio header p{margin-top:8px}
+section{padding-block:64px;display:grid;gap:24px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:Barlow,Arial,sans-serif}
+
+/* Studio: the same grey backdrop in both themes, so the black front stands out */
+#studio{background:#d5d6d6;color:#171717;--ink:#171717;--soft:#474747;--line:#17171733}
+#studio header{padding-block:24px 0;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+#studio section{padding-block:16px 32px}
+.pair{display:grid;grid-template-columns:minmax(0,132fr) minmax(0,60fr);gap:32px 48px;align-items:center;width:100%;max-width:960px;margin:auto}
+.tools{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;justify-content:center}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:16px;line-height:24px;font-weight:600;color:var(--ink);background:none;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 16px;cursor:pointer;transition:background-color 150ms var(--ease),border-color 150ms var(--ease)}
+button:hover{border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:#f6f6f5;border-color:var(--ink)}
+#colours button{display:flex;align-items:center;gap:8px}
+#colours i{width:20px;height:20px;border-radius:50%;border:1px solid #0006}
+button:focus-visible,[role=button]:focus-visible,a:focus-visible{outline:3px solid #0a63d8;outline-offset:2px}
+[role=button]{cursor:pointer;touch-action:manipulation}
+#note{min-height:56px;text-align:center;margin:auto}
+.dims{display:grid;grid-template-columns:3fr 2fr;gap:32px 48px;align-items:center}
+.pages{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.pages svg{border-radius:8px}figure{margin:0}figcaption{margin-top:8px;font-size:15px;line-height:20px;color:var(--soft)}
+.flat{display:grid;grid-template-columns:repeat(5,1fr);gap:24px}
+.flat path{fill:var(--ink);fill-rule:evenodd}
+.flat h3{margin-top:12px}.flat p{font-size:15px;line-height:20px}
+.card{background:var(--card)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:48px}
+dl{margin:16px 0 0}
+dl div{border-top:1px solid var(--line);padding:12px 0}
+dt{font-weight:600}dd{margin:0;color:var(--soft)}
+a{color:inherit;text-underline-offset:3px}
+.apart{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 48px;align-items:start}
+@media(max-width:860px){#stage{min-height:0!important}}
+#stage{background:#d5d6d6;color:#171717;border-radius:12px;padding:16px;display:grid;place-items:center;min-height:360px}
+#stage svg{max-height:760px}#stage [data-part]{cursor:pointer}
+#spreadbox{display:flex;align-items:center;gap:16px;margin-top:16px}#spreadbox[hidden]{display:none}
+#spread{flex:1;height:44px;margin:0;accent-color:var(--blue)}
+#detail{min-height:236px}#detail p{margin-top:8px}#detail h3{font-size:22px;line-height:28px}
+#partlist{list-style:none;margin:24px 0 0;padding:0;border-top:1px solid var(--line)}
+#partlist li{border-bottom:1px solid var(--line)}
+#partlist button{width:100%;display:flex;gap:16px;text-align:left;border:0;border-radius:0;padding:10px 8px;font-weight:500}
+#partlist span{width:20px;color:var(--soft);text-align:right}
+#partlist button[aria-pressed=true]{border-radius:8px}#ways button[aria-pressed=true],#partlist button[aria-pressed=true]{color:var(--bg)}#partlist button[aria-pressed=true] span{color:inherit}
+@media(max-width:860px){.apart{grid-template-columns:minmax(0,1fr)}.dims,.cols{grid-template-columns:minmax(0,1fr)}.flat,.pages{grid-template-columns:1fr 1fr}section{padding-block:48px}}
+@media(max-width:600px){.pair{grid-template-columns:minmax(0,1fr)}#phone{width:min(230px,70%);margin:auto}.tools{justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="studio">
+<header>
+  <div><h1>Motorcycle display</h1><p class="soft">2.8 inch touchscreen, 119 × 64 × 17 mm</p></div>
+  <div class="row" id="sides"><button id="side-front">Front</button><button id="side-back">Back</button><button id="side-side">Side</button></div>
+</header>
+<section>
+  <div class="pair"><div id="device"></div><div id="phone"></div></div>
+  <div class="tools">
+    <div class="row" id="colours" role="group" aria-label="Frame colour"></div>
+    <div class="row"><button id="power">Power button</button><button id="off">Hold to switch off</button><button id="turn">Next turn</button><button id="link">Turn Bluetooth off</button></div>
+  </div>
+  <p class="soft" id="note" role="status"></p>
+</section>
+</div>
+
+<section>
+  <h2>Layer by layer</h2>
+  <p class="soft">Nine parts, from the front plate to the screws. Choose one to see what it does and how it goes in.</p>
+  <div class="row" id="ways" role="group" aria-label="How to show the layers"><button id="way-apart">Pull apart</button><button id="way-peel">Peel from the front</button><button id="way-cut">Cut through</button></div>
+  <div class="apart">
+    <div><div id="stage"></div><label id="spreadbox">Together <input id="spread" type="range" min="0" max="100" value="100" aria-label="How far apart the layers are"> Apart</label><p class="soft" id="waynote" style="margin-top:16px"></p></div>
+    <div><div id="detail" role="status"></div><div class="row"><button id="part-prev">Previous</button><button id="part-next">Next</button></div><ol id="partlist"></ol></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Every screen</h2>
+  <p class="soft">The square button in the corner opens all screens. The fork on the map opens the other routes.</p>
+  <div class="pages" id="pages"></div>
+</section>
+
+<section>
+  <h2>Sizes</h2>
+  <p class="soft">In millimetres. Measure your own screen and switch before cutting, because sellers ship slightly different versions.</p>
+  <div class="dims"><div id="plan"></div><div id="stack"></div></div>
+</section>
+
+<section class="card">
+  <h2>If you laser-cut the case</h2>
+  <p class="soft">You don’t need this for 3D printing, where the four middle layers are one frame. The screws go in from the back and grip nuts hidden behind the front plate, so none show from the front. The front plate is 2 mm sheet and the other five layers are 3 mm.</p>
+  <div class="flat" id="flat"></div>
+</section>
+
+<section>
+  <div class="cols">
+    <div><h2>Hardware</h2><dl id="hard"></dl></div>
+    <div><h2>Software</h2><dl id="soft"></dl></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Before you pay for a case</h2>
+  <p>Run the screen on your desk, then take it outside. If you can’t read it in direct sun, change the screen first, because the case has to match it. The case has not been built or tested for rain, heat or vibration.</p>
+</section>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="land"/><path id="roads"/></defs></svg>
+<script src="case.js"></script>
+<script src="route.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+$('land').setAttribute('d', CITY.land); $('roads').setAttribute('d', CITY.base);
+const c = CASE, parts = layers(), D = depth();
+let side = 'front', tab = 'nav', playing = true, linked = true, step = 0, route = 0, song = 0, fuel = 214, service = 1860;
+let power = 'on';   // on, dark (screen off) or off
+let finish = 'silver';
+/* ---------- The screen, 320 x 240. A design: moto-nav.ino still has the older layout ---------- */
+const night = {bg: '#0b0f14', ink: '#fff', panel: '#1b222b', line: '#323c48', grey: '#a9b4c0', on: '#1b3f66', street: '#2d3a47', main: '#485868', sea: '#0c2136', done: '#566270', route: '#50aaff', slow: '#ffb020', red: '#ff6257'};
+const light = {bg: '#f4f6f8', ink: '#000', panel: '#fff', line: '#c8ced4', grey: '#4b545e', on: '#a0cdff', street: '#dde2e7', main: '#bcc5ce', sea: '#a9d3f0', done: '#8d98a3', route: '#0a64d2', slow: '#a85f00', red: '#c31414'};
+const BLUE = '#0a64d2';
+const day = () => S.colours === 'Day';   // The sample ride is in the evening, so 'By time' is night
+const k = () => day() ? light : night;
+const t = (x, y, s, txt, o = '') => `<text x="${x}" y="${y}" font-size="${s}" ${o}>${txt}</text>`;
+const mid = 'text-anchor="middle"', end = 'text-anchor="end"', bold = 'font-weight="600"';
+const box = (x, y, w, h, fill = k().panel, r = 8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
+const act = (id, label, inner) => `<g role="button" tabindex="0" data-act="${id}" aria-label="${label}">${inner}</g>`;
+
+/* The ride: real roads from route.js, sample traffic */
+const trip = () => CITY.routes[route], now = () => trip().steps[step];
+const level = () => trip().seg.find(s => now().d < s.b)?.l ?? 0;
+const levels = ['Clear', 'Slow', 'Heavy'], heat = (l, p = k()) => S.traffic ? [p.route, p.slow, p.red][l] : p.route;
+const clock = min => { const m = 18*60+34+min, h = Math.floor(m/60) % 24, mm = String(m % 60).padStart(2, '0'); return S.clock === '24 hour' ? `${h}:${mm}` : `${(h+11)%12+1}:${mm} ${h < 12 ? 'am' : 'pm'}`; };
+const time = () => clock(trip().min - now().min), arrival = () => clock(trip().min);
+// Speed over the map. The box turns red above the limit
+const speedBox = () => { const v = speed(), fast = S.fast && v > S.limit, ink = fast ? '#fff' : k().ink; return `${box(8, 122, 66, 54, fast ? '#c62828' : k().panel, 12)}<g text-anchor="middle" fill="${ink}">${t(41, 151, 30, v, bold)}${t(41, 169, 15, 'km/h')}</g>`; };
+const speed = () => now().k === 'arrive' ? 14 : [42, 24, 12][level()];
+const words = {left: 'Turn left', right: 'Turn right', slightL: 'Keep left', slightR: 'Keep right', round: 'Roundabout', arrive: 'Arriving'};
+const arrow = (x, y, s, fill) => {
+  const kind = now().k, flip = kind === 'left' || kind === 'slightL', head = (px, py, a) => `<path d="M-24 0L0-34 24 0Z" transform="translate(${px} ${py}) rotate(${a})" fill="${fill}"/>`;
+  const line = d => `<path d="${d}" fill="none" stroke="${fill}" stroke-width="17" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const art = kind === 'arrive' ? `<path d="M0 46C-24 14-32 2-32-12A32 32 0 0 1 32-12C32 2 24 14 0 46Z" fill="${fill}"/><circle cy="-12" r="12" fill="${BLUE}"/>`
+    : kind === 'round' ? line('M-4 46V26M-4 26A21 21 0 1 1 15 0') + head(20, 0, 90)
+    : kind.startsWith('slight') ? line('M-12 46V16L10-8') + head(8, -6, 42) : line('M-20 46V3H12') + head(12, 3, 90);
+  return `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})">${art}</g>`;
+};
+const lines = (p, w) => trip().seg.map(s => { const L = s.b-s.a, gone = Math.min(L, Math.max(0, now().d-s.a));
+  return (gone ? `<path d="${s.d}" stroke="${p.done}"/>` : '') + (gone < L ? `<path d="${s.d}" pathLength="${L}" stroke="${heat(s.l, p)}"${gone ? ` stroke-dasharray="0 ${gone} ${L}"` : ''}/>` : ''); }).join('');
+// The rider sits at cx, cy with the road ahead pointing up. s is pixels per metre
+const map = (cx, cy, s, p) => `<rect x="-200" y="-200" width="900" height="1100" fill="${p.sea}"/><g transform="translate(${cx} ${cy}) scale(${s}) rotate(${now().turn}) translate(${-now().x} ${-now().y})" fill="none" stroke-linejoin="round">
+  <use href="#land" fill="${p.bg}"/><path d="${CITY.local[now().x+','+now().y]}" stroke="${p.street}" stroke-width="${5/s}"/><use href="#roads" stroke="${p.main}" stroke-width="${7/s}"/>
+  <g stroke-width="${13/s}" stroke-linecap="round"><path d="${trip().seg.map(s => s.d).join('')}" stroke="${p.bg}"/></g><g stroke-width="${9/s}">${lines(p)}</g></g>
+  <g transform="translate(${cx} ${cy})"><circle r="15" fill="#fff"/><path d="M0-10L8 8 0 4-8 8Z" fill="${BLUE}"/></g>`;
+const near = () => Math.min(.45, Math.max(.2, 60/now().m));
+const strip = (r, x, y, w, h, from = 0) => { const q = w/(r.len-from); return r.seg.filter(s => s.b > from).map(s => `<rect x="${(x+(Math.max(s.a, from)-from)*q).toFixed(1)}" y="${y}" width="${((s.b-Math.max(s.a, from))*q).toFixed(1)}" height="${h}" fill="${heat(s.l)}"/>`).join(''); };
+
+const icons = {
+  nav: '<path d="M0-13L11 11 0 5-11 11Z"/>',
+  music: '<circle cx="-6" cy="8" r="4.500"/><circle cx="7" cy="5" r="4.500"/><path d="M-3 8V-9L10-12V5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M-3-8L10-11" stroke="currentColor" stroke-width="5"/>',
+  ride: '<path d="M-11 8A12 12 0 1 1 11 8" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M0 4L5-4" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
+  bike: '<path d="M0-13C4-6 9-1 9 5A9 9 0 0 1-9 5C-9-1-4-6 0-13Z"/>',
+  set: '<circle r="6.500" fill="none" stroke="currentColor" stroke-width="5"/>' + [0, 45, 90, 135, 180, 225, 270, 315].map(a => `<path d="M0-8V-12.500" stroke="currentColor" stroke-width="4.500" transform="rotate(${a})"/>`).join(''),
+  off: '<path d="M-6.500-8A10.500 10.500 0 1 0 6.500-8M0-13V-2" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/>',
+  menu: '<path d="M-10-10h8v8h-8zM2-10h8v8H2zM-10 2h8v8h-8zM2 2h8v8H2z"/>',
+  routes: '<path d="M0 12V4C0-2-8-2-8-10M0 4C0-2 8-2 8-10" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/><path d="M-13-8L-8-14-3-8ZM3-8L8-14 13-8Z"/>'
+};
+const icon = (id, x, y, fill = k().ink, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})" color="${fill}" fill="currentColor">${icons[id]}</g>`;
+const menuBtn = () => act('tab-menu', 'All screens', box(8, 184, 52, 48, k().panel, 12) + icon('menu', 34, 208));
+const songs = [['Demo Song', 'Test Artist', '#e2602f', '#ffc46b', '#2a1611'], ['Second Song', 'Sample Band', '#2b9c8f', '#d8f0a8', '#0f2523']];
+const cover = (x, y, s) => { const [, , a, b] = songs[song]; return `<svg x="${x}" y="${y}" width="${s}" height="${s}" viewBox="0 0 100 100"><rect width="100" height="100" fill="${a}"/><circle cx="50" cy="46" r="24" fill="${b}"/><path d="M0 62C20 50 36 74 56 62S88 54 100 62V100H0Z" fill="#0006"/><path d="M0 78C20 66 36 90 56 78S88 70 100 78V100H0Z" fill="#0006"/></svg>`; };
+const arc = (v, r) => { const p = a => [160+r*Math.cos(a), 116+r*Math.sin(a)].map(n => n.toFixed(1)).join(' '), a = Math.PI*(.75+1.5*v); return `M${p(Math.PI*.75)}A${r} ${r} 0 ${v > .667 ? 1 : 0} 1 ${p(a)}`; };
+const gauge = (y, name, lowName, value, full, lowAt, id, label) => {
+  const low = value < parseInt(lowAt), col = low ? k().red : k().route;
+  return `${box(8, y, 304, 80, k().panel, 12)}${t(22, y+27, 17, low ? lowName : name, `fill="${low ? k().red : k().grey}"`)}${t(22, y+58, 30, value + ' km', bold)}
+    ${box(22, y+67, 276, 5, k().line, 2.5)}${box(22, y+67, Math.max(5, 276*value/full), 5, col, 2.5)}${act(id, label, box(204, y+10, 98, 48, k().on) + t(253, y+40, 18, label, mid+' '+bold))}`;
+};
+const screens = {
+  // One card, one map, one line about the trip
+  nav: () => `<svg width="320" height="240" viewBox="0 0 320 240">${map(160, 160, near(), k())}</svg>
+    ${box(8, 8, 304, 64, BLUE, 12)}<g fill="#fff">${arrow(42, 37, .5, '#fff')}${t(78, 40, 32, now().m+' m', bold)}${t(78, 62, 18, now().road)}</g>
+    ${speedBox()}
+    ${menuBtn()}${box(68, 184, 184, 48, k().panel, 12)}${t(82, 212, 23, S.eta === 'Arrival' ? arrival() : Math.max(1, now().min)+' min', bold)}${S.traffic ? t(238, 211, 18, levels[level()], `${end} ${bold} fill="${heat(level())}"`) : ''}${strip(trip(), 82, 221, 156, 4, now().d)}
+    ${act('tab-routes', 'Other routes', box(260, 184, 52, 48, k().panel, 12) + icon('routes', 286, 208))}`,
+  routes: () => `<svg width="104" height="240" viewBox="0 0 104 240"><rect width="104" height="240" fill="${k().sea}"/><g transform="translate(34 118) scale(.0158)" fill="none" stroke-linejoin="round" stroke-linecap="round"><use href="#land" fill="${k().bg}"/><use href="#roads" stroke="${k().street}" stroke-width="60"/>
+      ${CITY.routes.map((r, i) => i === route ? '' : `<path d="${r.seg.map(s => s.d).join('')}" stroke="${k().done}" stroke-width="190"/>`).join('')}${trip().seg.map(s => `<path d="${s.d}" stroke="${heat(s.l)}" stroke-width="320"/>`).join('')}</g>${ends()}</svg>
+    ${CITY.routes.map((r, i) => { const y = 8+i*58, on = i === route; return act('route-'+i, `${r.via}, ${r.min} minutes, ${r.km} kilometres${on ? ', chosen' : ''}`, `${box(112, y, 200, 54, on ? k().on : k().panel, 10)}${t(124, y+24, 22, r.min+' min', bold)}${t(302, y+23, 17, r.km+' km', `${end} fill="${on ? k().ink : k().grey}"`)}${t(124, y+42, 16, 'via '+r.via)}${S.traffic ? t(302, y+42, 16, '+'+(r.min-r.free)+' traffic', end) : ''}${strip(r, 124, y+47, 178, 3)}`); }).join('')}
+    ${act('tab-nav', 'Start this route', box(112, 184, 200, 48, BLUE, 12) + t(212, 215, 20, 'Start', `${mid} ${bold} fill="#fff"`))}`,
+  menu: () => `${t(16, 25, 18, time(), bold)}${t(304, 25, 17, linked ? 'Phone linked' : 'No phone', `${end} fill="${k().grey}"`)}${[['nav', 'Navigate', '#0a64d2'], ['music', 'Music', '#c2410c'], ['ride', 'Ride', '#0f766e'], ['bike', 'Bike', '#a16207'], ['set', 'Settings', '#56616d'], ['off', 'Screen off', '#33363a']].map(([id, name, col], i) => {
+    const x = 8+i%3*104, y = 36+(i > 2 ? 102 : 0); return act(id === 'off' ? 'dark' : 'tab-'+id, name, `${box(x, y, 96, 94, k().panel, 12)}<circle cx="${x+48}" cy="${y+38}" r="25" fill="${col}"/>${icon(id, x+48, y+38, '#fff')}${t(x+48, y+83, 17, name, mid+' '+bold)}`); }).join('')}`,
+  music: () => `<rect width="320" height="240" fill="${day() ? k().bg : songs[song][4]}"/><clipPath id="art"><rect x="16" y="16" width="128" height="128" rx="12"/></clipPath><g clip-path="url(#art)">${cover(16, 16, 128)}</g>
+    ${t(160, 72, 26, songs[song][0], bold)}${t(160, 99, 18, songs[song][1], `fill="${k().grey}"`)}${box(16, 160, 288, 6, day() ? k().line : '#ffffff33', 3)}${box(16, 160, 112, 6, day() ? BLUE : songs[song][3], 3)}
+    ${menuBtn()}${act('prev', 'Previous song', box(68, 184, 72, 48, k().panel, 12) + '<path d="M91 197h5v22h-5zM117 197v22l-18-11z"/>')}
+    ${act('play', playing ? 'Pause' : 'Play', box(148, 184, 84, 48, BLUE, 12) + (playing ? '<path d="M180 197h7v22h-7zM193 197h7v22h-7z" fill="#fff"/>' : '<path d="M181 196v24l20-12z" fill="#fff"/>'))}
+    ${act('next', 'Next song', box(240, 184, 72, 48, k().panel, 12) + '<path d="M263 197v22l18-11zM284 197h5v22h-5z"/>')}`,
+  ride: () => { const v = speed(), fast = S.fast && v > S.limit, col = fast ? k().red : k().route; return `<g fill="none" stroke-width="13" stroke-linecap="round"><path d="${arc(1, 96)}" stroke="${k().line}"/><path d="${arc(v/120, 96)}" stroke="${col}"/></g>
+    ${t(160, 134, 92, v, mid+' '+bold+(fast ? ` fill="${col}"` : ''))}${t(160, 162, 19, fast ? 'Slow down' : 'km/h', `${mid} fill="${fast ? col : k().grey}"`)}
+    ${menuBtn()}${t(160, 226, 19, `${(trip().km-now().km).toFixed(1)} km ridden`, mid+' '+bold)}
+    ${act('limit', `Speed limit ${S.limit}. Tap to change`, `<circle cx="284" cy="206" r="26" fill="#d32f2f"/><circle cx="284" cy="206" r="19.500" fill="#fff"/>${t(284, 213, 20, S.limit, `${mid} ${bold} fill="#000"`)}`)}`; },
+  bike: () => `${gauge(8, 'Fuel left', 'Fuel low', fuel, S.tank, S.fuelAt, 'filled', 'Filled up')}${gauge(96, 'Service in', 'Service soon', service, S.every, S.serviceAt, 'serviced', 'Serviced')}${menuBtn()}`,
+  set: () => settings()
+};
+const pages = ['nav', 'music', 'ride', 'bike'];
+const ends = () => { const a = CITY.routes[0].seg[0].d.match(/M(-?\d+) (-?\d+)/), p = (x, y) => [34+x*.0158, 118+y*.0158], [ax, ay] = p(+a[1], +a[2]), last = CITY.routes[1].steps.at(-1), [bx, by] = p(last.x, last.y);
+  return `<circle cx="${ax}" cy="${ay}" r="6" fill="#fff"/><circle cx="${ax}" cy="${ay}" r="3" fill="${BLUE}"/><g transform="translate(${bx} ${by}) scale(.3) translate(0 -46)"><path d="M0 46C-24 14-32 2-32-12A32 32 0 0 1 32-12C32 2 24 14 0 46Z" fill="${k().ink}"/><circle cy="-12" r="12" fill="${k().bg}"/></g>`; };
+/* ---------- Settings: a design only, not in moto-nav.ino yet ---------- */
+const defaults = {bright: 100, colours: 'Night', sleep: 'Never', clock: '24 hour', alert: '100 m', eta: 'Time left', start: 'Navigate', traffic: true,
+  fast: true, limit: 50, fuelAt: '45 km', serviceAt: '750 km', calls: true, quiet: false, tank: 300, every: 5000, press: 'Screen off', save: true};
+let S = {...defaults}, menu = 0, open = null, sub = 0, locked = false, cal = -1, sure = null;
+// Row kinds: pick steps through values, flip is on or off, step has - and +, info only shows, ask needs a second tap
+const pick = (key, label, ...values) => ({kind: 'pick', key, label, values});
+const flip = (key, label) => ({kind: 'flip', key, label});
+const stepper = (key, label, by, min, max, unit = '') => ({kind: 'step', key, label, by, min, max, unit});
+const info = (label, value) => ({kind: 'info', label, value});
+const ask = (key, label) => ({kind: 'ask', key, label});
+const go = (key, label) => ({kind: 'go', key, label});
+const groups = [
+  ['Screen', '<circle r="6"/><path d="M0-12V-9M0 9V12M-12 0H-9M9 0H12M-8.500-8.500L-6.500-6.500M6.500 6.500L8.500 8.500M-8.500 8.500L-6.500 6.500M6.500-6.500L8.500-8.500" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/>',
+    [stepper('bright', 'Brightness', 20, 20, 100, '%'), pick('colours', 'Colours', 'Night', 'Day', 'By time'), pick('sleep', 'Turn off after', 'Never', '1 min', '5 min'), pick('clock', 'Clock', '24 hour', '12 hour')]],
+  ['Directions', '<path d="M-6 11V-3H3" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M2-11L11-3 2 5Z"/>',
+    [pick('alert', 'Turn alert at', '100 m', '200 m', 'Off', '50 m'), pick('eta', 'Show', 'Time left', 'Arrival'), flip('traffic', 'Show traffic'), pick('start', 'Start on', 'Navigate', 'Ride', 'Last used')]],
+  ['Alerts', '<path d="M0-12L13 10H-13Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M0-4V3M0 6V7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+    [flip('fast', 'Speed warning'), stepper('limit', 'Speed limit', 10, 20, 120), pick('fuelAt', 'Low fuel at', '45 km', '60 km', '30 km'), pick('serviceAt', 'Service soon at', '750 km', '1000 km', '500 km')]],
+  ['Phone', '<path d="M-7-12H7V12H-7Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M-2 7H2" stroke="currentColor" stroke-width="2.500"/>',
+    [flip('linked', 'Bluetooth'), flip('calls', 'Call alerts'), flip('quiet', 'Quiet ride'), ask('forget', 'Forget Pixel 9a')]],
+  ['Bike', '<path d="M0-13C4-6 8-1 8 4A8 8 0 0 1-8 4C-8-1-4-6 0-13Z"/>',
+    [stepper('tank', 'Full tank, km', 10, 100, 600), stepper('every', 'Service, km', 500, 1000, 9500)]],
+  ['Touch', '<path d="M-7 0V-5A7 7 0 0 1 7-5V0" fill="none" stroke="currentColor" stroke-width="3"/><rect x="-10" y="-1" width="20" height="13" rx="2"/>',
+    [go('lock', 'Lock touch now'), pick('press', 'Power button', 'Screen off', 'Next page'), go('cal', 'Line up touch')]],
+  ['Rides', '<path d="M-10 8A10 10 0 1 1 10 8" fill="none" stroke="currentColor" stroke-width="4"/><path d="M0 5L5-2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+    [flip('save', 'Save rides'), info('Saved so far', 'None'), ask('clear', 'Delete all rides')]],
+  ['About', '<circle r="11" fill="none" stroke="currentColor" stroke-width="3"/><path d="M0-1V6M0-6V-5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+    [info('Design', 'Version 8'), info('Screen', '320 × 240'), ask('reset', 'Reset settings')]]
+];
+const value = key => key === 'linked' ? linked : S[key];
+const pager = (at, count) => count < 2 ? '' : `${act('set-prev', 'Previous page', box(180, 2, 46, 40) + `<path d="M207 14L199 22 207 30" fill="none" stroke="${at ? k().ink : k().line}" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/>`)}
+  ${t(246, 28, 17, `${at+1}/${count}`, `${mid} fill="${k().grey}"`)}${act('set-next', 'Next page', box(266, 2, 46, 40) + `<path d="M285 14L293 22 285 30" fill="none" stroke="${at < count-1 ? k().ink : k().line}" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/>`)}`;
+const row = (r, i) => {
+  const y = 47 + i*48, label = (txt, fill = k().ink) => t(20, y+29, 18, txt, `fill="${fill}"`), back = box(8, y, 304, 44);
+  if (r.kind === 'step') return `${back}${label(r.label)}${act('less-'+r.key, 'Less: '+r.label, box(154, y, 50, 44, k().on) + `<path d="M170 ${y+20}h18v4h-18z"/>`)}${t(233, y+29, 18, S[r.key]+r.unit, mid+' '+bold)}${act('more-'+r.key, 'More: '+r.label, box(262, y, 50, 44, k().on) + `<path d="M278 ${y+20}h18v4h-18zM285 ${y+13}h4v18h-4z"/>`)}`;
+  if (r.kind === 'info') return `${label(r.label, k().grey)}${t(300, y+29, 18, r.value, end)}`;
+  if (r.kind === 'flip') { const on = value(r.key); return act('set-'+r.key, `${r.label}: ${on ? 'on' : 'off'}`, `${back}${label(r.label)}${t(246, y+29, 18, on ? 'On' : 'Off', `${end} ${bold}`)}<rect x="256" y="${y+10}" width="44" height="24" rx="12" fill="${on ? BLUE : k().line}"/><circle cx="${on ? 288 : 268}" cy="${y+22}" r="9" fill="${on || day() === false ? '#fff' : '#4b545e'}"/>`); }
+  if (r.kind === 'pick') return act('set-'+r.key, `${r.label}: ${S[r.key]}. Tap to change`, `${back}${label(r.label)}${t(284, y+29, 18, S[r.key], `${end} ${bold}`)}<path d="M292 ${y+16}L298 ${y+22} 292 ${y+28}" fill="none" stroke="${k().grey}" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>`);
+  if (r.kind === 'ask') return act('ask-'+r.key, sure === r.key ? 'Tap again to confirm' : r.label, `${back}${label(sure === r.key ? 'Tap again to confirm' : r.label, k().red)}`);
+  return act(r.key, r.label, `${back}${label(r.label)}<path d="M292 ${y+16}L298 ${y+22} 292 ${y+28}" fill="none" stroke="${k().grey}" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>`);
+};
+const settings = () => {
+  const back = (label, id) => act(id, label, box(8, 2, 46, 40) + `<path d="M35 14L27 22 35 30" fill="none" stroke="${k().ink}" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/>`);
+  if (open === null) return `${back('Back to all screens', 'tab-menu')}${t(66, 30, 22, 'Settings', bold)}${pager(menu, 2)}${groups.slice(menu*4, menu*4+4).map(([name, icon], i) => {
+    const x = 8 + i%2*154, y = 50 + (i>>1)*94;
+    return act('open-'+(menu*4+i), name, `${box(x, y, 150, 88, k().panel, 12)}<g transform="translate(${x+28} ${y+44})" color="${k().route}" fill="currentColor">${icon}</g>${t(x+52, y+51, 19, name, bold)}`); }).join('')}`;
+  const [name, , rows] = groups[open];
+  return `${back('Back to settings', 'back')}${t(66, 30, 22, name, bold)}${pager(sub, Math.ceil(rows.length/4))}${rows.slice(sub*4, sub*4+4).map(row).join('')}`;
+};
+// Four crosses, one in each corner, to match taps to the picture on a real screen
+const crosses = [[24, 24], [296, 24], [296, 216], [24, 216]];
+const lineUp = () => act('cal-tap', 'Tap the cross', `<rect width="320" height="240" fill="${k().bg}"/><path d="M${crosses[cal][0]-14} ${crosses[cal][1]}h28M${crosses[cal][0]} ${crosses[cal][1]-14}v28" stroke="${k().route}" stroke-width="4"/>${t(160, 116, 22, 'Tap the cross', mid+' '+bold)}${t(160, 144, 18, `${cal+1} of 4`, `${mid} fill="${k().grey}"`)}`);
+const lockBar = () => `<rect y="180" width="320" height="60" fill="${BLUE}"/><g fill="#fff">${t(160, 206, 18, 'Touch locked', mid+' '+bold)}${t(160, 227, 16, 'Press the power button to unlock', mid)}</g>`;
+const plain = html => html.replace(/role="button" tabindex="0" data-act="[^"]*" aria-label="[^"]*"/g, '');
+function setAction(id) {
+  const asked = sure; sure = null;
+  if (id === 'back') { open = null; sub = 0; }
+  else if (id === 'set-prev' || id === 'set-next') { const by = id === 'set-next' ? 1 : -1; if (open === null) menu = Math.min(1, Math.max(0, menu+by)); else sub = Math.min(Math.ceil(groups[open][2].length/4)-1, Math.max(0, sub+by)); }
+  else if (id.startsWith('open-')) { open = +id.slice(5); sub = 0; }
+  else if (id === 'lock') { locked = true; tab = 'nav'; open = null; }
+  else if (id === 'cal') cal = 0;
+  else if (id === 'cal-tap') cal = cal === 3 ? -1 : cal+1;
+  else if (id.startsWith('ask-')) { const key = id.slice(4); if (asked !== key) sure = key; else if (key === 'reset') S = {...defaults}; else if (key === 'forget') linked = false; }
+  else {
+    const [, how, key] = id.match(/^(set|less|more)-(.+)$/), r = groups.flatMap(g => g[2]).find(r => r.key === key);
+    if (key === 'linked') linked = !linked;
+    else if (how === 'set') S[key] = r.kind === 'flip' ? !S[key] : r.values[(r.values.indexOf(S[key])+1) % r.values.length];
+    else S[key] = Math.min(r.max, Math.max(r.min, S[key] + (how === 'more' ? r.by : -r.by)));
+    fuel = Math.min(fuel, S.tank); service = Math.min(service, S.every);
+  }
+}
+const lost = () => `${menuBtn()}${t(160, 92, 25, 'Phone disconnected', mid+' '+bold)}${t(160, 122, 18, 'Reconnects when in range', `${mid} fill="${k().grey}"`)}`;
+const banner = () => `<rect width="320" height="44" fill="${BLUE}"/>${arrow(26, 20, .34, '#fff')}<g fill="#fff">${t(56, 30, 24, words[now().k], bold)}${t(308, 30, 24, now().m+' m', end+' '+bold)}</g>`;
+const alertNow = () => linked && S.alert !== 'Off' && now().m <= parseInt(S.alert) && ['music', 'ride', 'bike'].includes(tab);
+const picture = () => `<rect width="320" height="240" fill="${k().bg}"/><g fill="${k().ink}">${!linked && ['nav', 'routes', 'music'].includes(tab) ? lost() : screens[tab]()}</g>${alertNow() ? banner() : ''}`;
+const screen = () => power !== 'on' ? act('wake', 'Screen is off. Tap to wake it', '<rect width="320" height="240" fill="#050506"/>')
+  : (cal >= 0 ? `<g fill="${k().ink}">${lineUp()}</g>` : locked ? plain(picture()) + lockBar() : picture()) + `<rect width="320" height="240" opacity="${(100-S.bright)*.0075}" pointer-events="none"/>`;
+
+/* ---------- Pixel 9a, 73.3 x 154.7 mm, drawn at 4 units per mm ---------- */
+const phone = () => `<svg viewBox="-8 -4 309 640" role="group" aria-label="Pixel 9a sending directions and music to the display">
+  <rect x="290" y="150" width="6" height="42" rx="2" fill="#55585c"/><rect x="290" y="216" width="6" height="84" rx="2" fill="#55585c"/>
+  <rect width="293" height="619" rx="46" fill="#6b6e72"/><rect x="2" y="2" width="289" height="615" rx="44" fill="#0b0b0c"/>
+  <clipPath id="glass"><rect x="14" y="14" width="265" height="591" rx="32"/></clipPath>
+  <g clip-path="url(#glass)" fill="#fff"><g transform="translate(14 14)">${map(132, 370, near()*1.2, night)}
+    <rect width="265" height="132" fill="#0e5c46"/>${t(24, 30, 14, time(), bold)}${t(241, 30, 14, linked && power !== 'off' ? 'Display linked' : 'Not linked', end)}
+    ${arrow(42, 82, .5, '#fff')}${t(80, 84, 32, now().m+' m', bold)}${t(80, 112, 19, now().road)}
+    <rect y="446" width="265" height="152" fill="#141a20"/>
+    ${t(20, 477, 24, Math.max(1, now().min)+' min', bold)}${t(245, 477, 18, now().km.toFixed(1)+' km', end+' fill="#a9b4c0"')}
+    <path d="M0 498H265" stroke="#2a323b"/>${cover(20, 514, 48)}
+    ${t(80, 535, 17, songs[song][0], bold)}${t(80, 556, 14, songs[song][1], 'fill="#a9b4c0"')}
+    ${act('play', playing ? 'Pause on phone' : 'Play on phone', `<rect x="176" y="510" width="42" height="56" fill="#141a20"/>${playing ? '<path d="M189 528h6v20h-6zM199 528h6v20h-6z"/>' : '<path d="M190 526v24l18-12z"/>'}`)}
+    ${act('next', 'Next song on phone', '<rect x="218" y="510" width="42" height="56" fill="#141a20"/><path d="M230 527v22l15-11zM247 527h4v22h-4z"/>')}</g></g>
+  <circle cx="146.500" cy="36" r="8" fill="#000"/><rect x="104" y="590" width="85" height="4" rx="2" fill="#a9b4c0"/></svg>`;
+
+/* ---------- The finished case, in millimetres ---------- */
+const finishes = {
+  silver: {name: 'Silver', edge: ['#fbfbfb', '#c3c5c7', '#8b8e91', '#d2d4d5'], flat: '#b5b8ba', key: '#d4d6d7'},
+  graphite: {name: 'Graphite', edge: ['#8a8d91', '#4b4e52', '#2c2e31', '#5d6064'], flat: '#46494d', key: '#5a5d61'},
+  copper: {name: 'Copper', edge: ['#f3cdb2', '#bd7d59', '#83492f', '#d39a78'], flat: '#ad6e4c', key: '#c98d6a'}
+};
+const defs = () => { const e = finishes[finish].edge; return `<defs>
+  <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${e[0]}"/><stop offset=".08" stop-color="${e[1]}"/><stop offset=".9" stop-color="${e[2]}"/><stop offset="1" stop-color="${e[3]}"/></linearGradient>
+  <linearGradient id="key" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${e[0]}"/><stop offset=".45" stop-color="${e[1]}"/><stop offset="1" stop-color="${e[2]}"/></linearGradient>
+  <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1f2022"/><stop offset=".5" stop-color="#0d0e0f"/><stop offset="1" stop-color="#09090a"/></linearGradient>
+  <linearGradient id="matte" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#303236"/><stop offset="1" stop-color="#1b1c1f"/></linearGradient>
+  <linearGradient id="tank" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7d8186"/><stop offset=".25" stop-color="#3a3d41"/><stop offset="1" stop-color="#17181a"/></linearGradient>
+  <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#08090a"/><stop offset="1" stop-color="#2b2d30"/></linearGradient>
+  <radialGradient id="shade"><stop stop-opacity=".5"/><stop offset="1" stop-opacity="0"/></radialGradient>
+  <clipPath id="face"><path d="${rrect(c.w-2*c.lip, c.h-2*c.lip, c.r-c.lip)}"/></clipPath></defs>`; };
+const bolt = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r+.5}" fill="#0c0d0f"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#key)"/><path d="${hex(x, y, r*.95)}" fill="#17181a"/>`;
+const base = `<ellipse cx="0" cy="36" rx="62" ry="5" fill="url(#shade)"/>`;
+const cable = x => `<path d="M${x} 31V46" stroke="#161719" stroke-width="4"/><path d="M${x} 31V37" stroke="#26282b" stroke-width="6"/>`;
+const svg = (inner, label) => `<svg viewBox="-66 -40 132 86" role="group" aria-label="${label}">${defs()}${inner}</svg>`;
+const views = {
+  front: () => svg(`${base}${cable(c.cableX)}<path d="${rrect(c.w, c.h, c.r)}" fill="url(#metal)"/>
+    <path d="${rrect(c.w-2*c.lip+.5, c.h-2*c.lip+.5, c.r-c.lip+.25)}" fill="#000"/><path d="${rrect(c.w-2*c.lip, c.h-2*c.lip, c.r-c.lip)}" fill="url(#gloss)"/>
+    <g clip-path="url(#face)"><path d="M-60-32H-22L-50 32H-60Z" fill="#fff" opacity=".035"/></g>
+    <path d="${rrect(c.winW, c.winH, c.winR, c.cavX)}" fill="#050506"/>
+    <clipPath id="win"><path d="${rrect(c.winW, c.winH, c.winR, c.cavX)}"/></clipPath>
+    <g clip-path="url(#win)"><g transform="translate(${c.cavX-28.8} -21.6) scale(.18)">${screen()}</g></g>
+    ${act('power', 'Power button', `<circle cx="${c.btnX}" r="6.6" fill="#000"/><circle cx="${c.btnX}" r="6" fill="url(#cap)" stroke="url(#key)" stroke-width=".5"/><path d="M${c.btnX-4.2}-2.600A4.950 4.950 0 0 1 ${c.btnX+4.2}-2.600" fill="none" stroke="#fff" stroke-width=".25" opacity=".35" stroke-linecap="round"/>
+      <path transform="translate(${c.btnX} .25)" d="M-1.250-1.500A1.950 1.950 0 1 0 1.250-1.500M0-2.500V-.3" fill="none" stroke="#fff" stroke-width=".5" stroke-linecap="round"/>`)}`, 'Front of the finished display'),
+  back: () => svg(`${base}${cable(-c.cableX)}<path d="${rrect(c.w, c.h, c.r)}" fill="url(#metal)"/><path d="${rrect(c.w-1, c.h-1, c.r-.5)}" fill="url(#matte)"/>
+    ${corners(c.screwX, c.screwY).map(p => bolt(...p, 2.7)).join('')}
+    <path d="${rrect(52, 44, 6)}" fill="#0c0d0e"/><path d="${rrect(51, 43, 5.5)}" fill="#33363a"/>${corners(c.mountX, c.mountY).map(p => bolt(...p, 3.6)).join('')}
+    <circle r="11" fill="#0e1012"/><circle r="9.8" fill="#4a4d52"/><ellipse cx="-2.800" cy="-3.400" rx="3.600" ry="2.800" fill="#7b7f84"/>`, 'Back of the display with four case screws and a four-bolt ball mount'),
+  side: () => svg(`<path d="M-90 47V27C-50 14 50 14 90 27V47Z" fill="url(#tank)"/>
+    <path d="M-34 15.500C-14 12 14 12 34 15.500L36 21C14 17-14 17-36 21Z" fill="#101113"/><path d="M-35 19C-52 22-72 26-90 33M35 19C52 22 72 26 90 33" stroke="#101113" stroke-width="3.400" fill="none"/>
+    <path d="M-13 14L-9 7H9L13 14Z" fill="#26282b"/><circle cy="4" r="7" fill="#4a4d52"/><ellipse cx="-2" cy="1.500" rx="2.600" ry="2" fill="#7b7f84"/>
+    <g transform="translate(0 -4) rotate(-14)"><rect x="-14" y="-3" width="28" height="4" rx="1" fill="#26282b"/>
+      ${(() => { let y = -3; return parts.slice().reverse().flatMap(p => Array(p.count).fill(p)).map((p, i, all) => { y -= p.t; const first = i === 0, last = i === all.length-1; return `<rect x="${-c.h/2+(last ? c.lip : 0)}" y="${y}" width="${c.h-(last ? 2*c.lip : 0)}" height="${p.t-.12}" rx=".5" fill="${first ? '#26282b' : last ? '#0b0c0d' : finishes[finish].flat}"/>`; }).join('') + `<rect x="-6" y="${y-1}" width="12" height="1" rx=".4" fill="#17181a"/>`; })()}</g>
+    ${t(62, -32, 3.8, 'Screen faces you', end+' fill="#171717"')}${t(-64, 6, 3.8, 'Ball joint sets the angle', 'fill="#171717"')}${t(64, 8, 3.8, 'Padded, strapped base', end+' fill="#171717"')}`, 'Side of the display on a padded base strapped to a fuel tank')
+};
+const notes = {
+  front: () => ({on: `Bandstand to Marine Drive, ${trip().via} route. Roads © OpenStreetMap contributors. Traffic, speed and songs are samples.`, dark: 'Screen off. The ride and phone link carry on. Press the button or tap the screen to wake it.', off: 'Switched off. Press the power button to start again.'})[power],
+  back: () => 'Four screws close the case. The four larger bolts use the AMPS pattern, 38 × 30 mm, which many ready-made mounts share.',
+  side: () => 'Shown on a strapped tank base. The same four bolts also fit a handlebar clamp.'
+};
+$('colours').innerHTML = Object.entries(finishes).map(([id, f]) => `<button id="finish-${id}"><i style="background:${f.key}"></i>${f.name}</button>`).join('');
+let idle;
+function show(focus) {
+  const box = document.activeElement?.closest('#phone') ? 'phone' : 'device';
+  $('device').innerHTML = views[side]();
+  $('phone').innerHTML = phone();
+  $('note').textContent = notes[side]();
+  $('link').textContent = linked ? 'Turn Bluetooth off' : 'Turn Bluetooth on';
+  $('power').textContent = locked && power === 'on' ? 'Unlock touch' : power === 'on' ? S.press === 'Next page' ? 'Next page' : 'Turn screen off' : power === 'dark' ? 'Turn screen on' : 'Switch on';
+  $('off').hidden = power === 'off';
+  for (const b of $('sides').children) b.setAttribute('aria-pressed', b.id === 'side-'+side);
+  for (const b of $('colours').children) b.setAttribute('aria-pressed', b.id === 'finish-'+finish);
+  clearTimeout(idle);
+  if (S.sleep !== 'Never' && power === 'on') idle = setTimeout(() => { power = 'dark'; show(); }, parseInt(S.sleep)*60000);
+  if (focus) $(box).querySelector(`[data-act="${focus}"]`)?.focus();
+}
+const wakeUp = () => { if (power === 'off' && S.start !== 'Last used') tab = S.start === 'Ride' ? 'ride' : 'nav'; power = 'on'; };
+const pressPower = () => {
+  if (power !== 'on') wakeUp();
+  else if (locked) locked = false;
+  else if (S.press === 'Next page') { tab = pages[(pages.indexOf(tab)+1) % pages.length]; open = null; }
+  else power = 'dark';
+};
+const switchOff = () => { power = 'off'; locked = false; cal = -1; open = null; };
+// Before the roads split, keep your place. After that, the sample ride starts again
+function pickRoute(i) { const a = trip().steps, b = CITY.routes[i].steps; if (i !== route && a.slice(0, step+1).some((s, n) => s.d !== b[n]?.d)) step = 0; route = i; }
+const actions = {
+  play: () => { playing = !playing; }, next: () => { song = 1-song; playing = true; }, prev: () => { song = 1-song; playing = true; },
+  limit: () => { S.limit = S.limit >= 80 ? 30 : S.limit+10; },
+  filled: () => { fuel = S.tank; }, serviced: () => { service = S.every; }, dark: () => { power = 'dark'; },
+  wake: () => { if (power === 'dark') power = 'on'; }, power: pressPower
+};
+$('turn').onclick = () => { step = (step+1) % trip().steps.length; show(); };
+$('link').onclick = () => { linked = !linked; show(); };
+$('power').onclick = () => { side = 'front'; pressPower(); show(); };
+$('off').onclick = () => { side = 'front'; switchOff(); show(); };
+for (const b of $('sides').children) b.onclick = () => { side = b.id.slice(5); show(); };
+for (const b of $('colours').children) b.onclick = () => { finish = b.id.slice(7); show(); };
+// Holding the drawn power button for two seconds switches off, like the real one
+let holding, held = false;
+const letGo = () => clearTimeout(holding);
+$('device').addEventListener('pointerdown', e => {
+  held = false;
+  if (e.target.closest('[data-act=power]') && power !== 'off') holding = setTimeout(() => { held = true; switchOff(); show(); }, 2000);
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, letGo);
+const press = e => {
+  const id = e.target.closest?.('[data-act]')?.dataset.act;
+  if (held) { held = false; return; }
+  if (!id) return;
+  if (id.startsWith('tab-')) { tab = id.slice(4); open = null; sub = 0; menu = 0; sure = null; } else if (id.startsWith('route-')) pickRoute(+id.slice(6)); else if (actions[id]) actions[id](); else setAction(id);
+  show(e.type === 'keydown' ? id : null);
+};
+for (const id of ['device', 'phone']) {
+  $(id).addEventListener('click', press);
+  $(id).addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); press(e); } });
+}
+show();
+
+/* ---------- Every screen side by side ---------- */
+const shots = [], shoot = name => shots.push([name, picture()]);
+for (const [id, name] of [['nav', 'Navigate'], ['routes', 'Routes'], ['menu', 'All screens'], ['music', 'Music'], ['ride', 'Ride'], ['bike', 'Bike']]) { tab = id; shoot(name); }
+tab = 'set'; for (menu = 0; menu < 2; menu++) shoot('Settings, page '+(menu+1));
+groups.forEach(([name], g) => { open = g; shoot(name+' settings'); });
+menu = sub = 0; open = null; tab = 'nav';
+$('pages').innerHTML = shots.map(([name, html]) => `<figure><svg viewBox="0 0 320 240" role="img" aria-label="${name}">${plain(html)}</svg><figcaption>${name}</figcaption></figure>`).join('');
+
+/* ---------- Layer by layer ---------- */
+{
+// Front to back. z is the height of the part's back above the back of the case, t its thickness, gap the space to the next part when pulled apart.
+const SCREEN = plain(shots[0][1]), sheet = layers();
+const box = (x, y, w, h, r, fill, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" ${extra}/>`;
+const wire = (d, col) => `<path d="${d}" fill="none" stroke="${col}" stroke-width=".8" stroke-linecap="round"/>`;
+const metalNow = () => finishes[finish];
+const PCB = rrect(86, 50, 1, c.cavX), BOARD = rrect(22.5, 18, 1, -24, 0), MINI = rrect(12, 9, .5, -24, 17);
+const items = [
+  {name: 'Front plate', size: '116.6 × 61.6 × 2 mm', z: 15, t: 2, gap: 30, d: sheet[0].d, side: () => '#000', top: () => '#17181a',
+    what: 'The gloss black face, with a window for the picture and a round hole for the power button.', fit: 'Goes on after you test the nuts and screws. It is glued to the frame and hides the nuts.'},
+  {name: 'Clear film and seal', size: 'About 64 × 49 mm, cut to fit', z: 14.5, t: .5, gap: 24, d: rrect(64, 49, 1.5, c.cavX), ring: rrect(64, 49, 1.5, c.cavX)+rrect(60.6, 46, 1.5, c.cavX), side: () => '#26282b', top: () => '#dcecf51a',
+    art: () => `<path d="${rrect(64, 49, 1.5, c.cavX)}${rrect(60.6, 46, 1.5, c.cavX)}" fill="#26282b" fill-rule="evenodd"/>`,
+    what: 'Protects the touchscreen from dust and scratches. The thin seal around the edge helps keep water out, but the case is not waterproof.', fit: 'Fixed behind the window. Keep it thin, because the touchscreen works by pressure.'},
+  {name: 'Touchscreen', size: '86 × 50 mm board, 57.6 × 43.2 mm picture', z: 9.4, t: 5.1, gap: 22, d: PCB, side: () => '#16305a', top: () => '#21457d',
+    art: () => box(c.cavX-34.5, -24.5, 69, 49, .8, '#111214') + `<g transform="translate(${c.cavX-28.8} -21.6) scale(.18)">${SCREEN}</g>` + Array.from({length: 14}, (_, i) => `<circle cx="${c.cavX-40.5}" cy="${(i-6.5)*2.54}" r=".75" fill="#d9b45b"/>`).join(''),
+    what: 'Shows the picture and feels your taps, including with gloves. The row of pins on the left carries its power and signals.', fit: 'Slides into the frame from the back and rests behind the window.'},
+  {name: 'Power button', size: '12 × 12 mm switch, 12 mm cap', z: 4, t: 13.6, gap: 26, d: hole(c.btnX, 0, 12), base: rrect(12, 12, .4, c.btnX), side: () => '#0a0b0c', top: () => '#1d1f21',
+    art: () => `<path transform="translate(${c.btnX} .25) scale(1.4)" d="M-1.25-1.5A1.95 1.95 0 1 0 1.25-1.5M0-2.5V-.3" fill="none" stroke="#fff" stroke-width=".5" stroke-linecap="round"/>`,
+    what: 'Press it to turn the screen off or on. Hold it for two seconds to switch off.', fit: 'Sits in its own pocket beside the screen. Its cap comes through the front plate.'},
+  {name: 'ESP32-C3 and backlight switch', size: 'About 22.5 × 18 mm board', z: 5, t: 1.6, gap: 14, d: BOARD+MINI, side: () => '#0d2a1f', top: () => '#17181a',
+    art: () => `<path d="${MINI}" fill="#a8783c"/>` + box(-26, 14.6, 4, 3.4, 1.4, '#111214') + box(-20.5, 14.5, 1.4, 5, .5, '#d8c39a') + box(-29.5, -3.5, 7, 7, .4, '#3a3d41') + box(-16.5, -4.5, 7, 9, 1, '#b9bdc1')
+      + [-1, 1].map(s => Array.from({length: 8}, (_, i) => `<circle cx="${-33.2+i*2.54}" cy="${s*7.8}" r=".7" fill="#d9b45b"/>`).join('')).join('')
+      + ['#d64545', '#1c1c1e', '#e0b52c', '#3f8f5a', '#3b78c9', '#c96a2c'].map((col, i) => wire(`M${-33.2+i*2.54}-7.8C${-35+i} ${-13-i} -40 ${-14+i*2} -44.700 ${(i-5.5)*2.54}`, col)).join('')
+      + wire('M-15.400 7.800C-8 14 20 10 43 2', '#8a5bb0') + wire('M-17.900 7.800C-10 17 22 13 43 4', '#1c1c1e') + wire('M-30 17C-36 18-40 17-44.700 13', '#e8e8e8'),
+    what: 'The small computer. It draws the pages, reads your taps and will link to your phone. The small board beside it lets it turn the backlight off safely.', fit: 'Lies behind the screen. Only some wires are drawn here, so use the wiring table in the guide.'},
+  {name: 'USB-C cable', size: 'No thicker than 3 mm at the case edge', z: 4.4, t: 2.6, gap: 28, d: rrect(17, 7, 1.2, 1), side: () => '#0c0d0f', top: () => '#6a6e73',
+    art: () => box(-9.5, -3, 2.5, 6, .6, '#b9bdc1') + `<path d="M9.500 0C17 0 20 5 20 13V47" fill="none" stroke="#1d1f21" stroke-width="3" stroke-linecap="round"/>` + box(17, 21.5, 6, 2, .5, '#e8e8e8'),
+    what: 'Brings 5 V from the bike’s USB port, or from a 12 V to 5 V adapter. Never connect 12 V to the board.', fit: 'Leaves through the gap in the bottom edge. Tie it inside so a pull can’t reach the solder.'},
+  {name: 'Frame with four nuts', size: '119 × 64 × 12 mm', z: 3, t: 12, gap: 38, d: sheet[1].d, low: sheet[3].d, side: () => metalNow().edge[2], top: () => metalNow().flat,
+    art: () => corners(c.screwX, c.screwY).map(p => `<path d="${hex(...p, 5.5)}${hole(...p, 3)}" fill="#e6e7e8" stroke="#6d7074" stroke-width=".3" fill-rule="evenodd"/>`).join(''),
+    what: 'The body of the case and the coloured edge you see around the front. It holds the screen, the button and the four M3 nuts.', fit: '3D-printed in one piece. Press the nuts into the front before you glue on the front plate.'},
+  {name: 'Back plate', size: '119 × 64 × 3 mm', z: 0, t: 3, gap: 26, d: sheet[4].d, side: () => '#0f1012', top: () => '#34373b',
+    what: 'Closes the back. The four inner holes are for a mount. There is also a plain version without them.', fit: 'Goes on last, so you can open the case again for repairs.'},
+  {name: 'Four screws', size: 'M3 × 14 mm', z: -2, t: 14, gap: 0, d: corners(c.screwX, c.screwY).map(p => hole(...p, 3)).join(''), head: corners(c.screwX, c.screwY).map(p => hole(...p, 5.5)).join(''), side: () => '#8d9195', top: () => '#d4d6d7',
+    what: 'Hold the whole case together from behind, so no screws show on the front.', fit: 'Go through the back plate and frame into the nuts. Tighten them gently, because printed plastic can crack.'}
+];
+let way = 'apart', part = 0, spread = 1;
+const mark = p => `<path d="${p.d}" fill="none" stroke="#0a63d8" stroke-width="1" stroke-linejoin="round"/>`;
+const badge = (x, y, i) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${i === part ? '#0a63d8' : '#f6f6f5'}"/>${t(x, y+1.9, 5.4, i+1, `${mid} font-weight="600" fill="${i === part ? '#fff' : '#171717'}"`)}`;
+const TILT = 'matrix(.9 .22 -.42 .52 0 0)', apartY = items.map((p, i) => items.slice(0, i).reduce((n, q) => n + q.gap, 0));
+const lift = (p, i) => -(p.z+p.t) + spread*(apartY[i] + 17 - (17-p.z-p.t)) + (1-spread)*110;
+// A solid shape is the same outline drawn many times, each a little higher
+const solid = p => { let s = ''; for (let z = 0; z < p.t-.05; z += p.base ? .25 : .6) { const d = p.ring ? p.ring : p.head && z < 2 ? p.head : p.base && z < 7 ? p.base : p.low && z < 3 ? p.low : p.d; s += `<path transform="translate(0 ${(p.t-z).toFixed(2)}) ${TILT}" d="${d}" fill="${p.side()}" fill-rule="evenodd"/>`; } return s; };
+const face = p => `<path d="${p.d}" fill="${p.top()}" fill-rule="evenodd"/>${p.art ? p.art() : ''}`;
+// How far a part has moved out of its place, compared with the frame
+const FRAME = 6, raised = i => { const at = n => lift(items[n], n)+items[n].z+items[n].t; return at(FRAME)-at(i); };
+const inFrame = i => i > 0 && i < FRAME && items[i].z+raised(i) < 15;
+const drawApart = () => {
+  const one = i => { const p = items[i]; return `<g data-part="${i}" transform="translate(0 ${lift(p, i).toFixed(1)})">${solid(p)}<g transform="${TILT}">${face(p)}${i === part ? mark(p) : ''}</g><g opacity="${spread < .5 ? 0 : 1}">${badge(77, 13, i)}</g></g>`; };
+  // Parts still inside the frame are hidden by its walls, so the frame is drawn again around its openings
+  const inside = [5, 4, 3, 2, 1].filter(inFrame), above = [5, 4, 3, 2, 1].filter(i => !inFrame(i));
+  const again = inside.length ? `<clipPath id="walls"><path transform="translate(0 ${lift(items[FRAME], FRAME).toFixed(1)}) ${TILT}" clip-rule="evenodd" d="M-300-300H300V300H-300Z${rrect(c.cavW, c.cavH, c.cavR, c.cavX)}${rrect(c.btnBody, c.btnBody, .5, c.btnX)}"/></clipPath><g clip-path="url(#walls)">${one(FRAME)}</g>` : '';
+  const tail = inFrame(5) ? `<g data-part="5" transform="translate(0 ${lift(items[5], 5).toFixed(1)}) ${TILT}"><path d="M20 32.500V47" stroke="#1d1f21" stroke-width="3" stroke-linecap="round"/></g>` : '';
+  return `<svg viewBox="-70 -42 154 296" role="img" aria-label="The nine parts, front plate at the top and screws at the bottom">${[8, 7, FRAME, ...inside].map(one).join('')}${again}${tail}${[...above, 0].map(one).join('')}</svg>`;
+};
+const drawPeel = () => `<svg viewBox="-66 -40 132 90" role="img" aria-label="Front view with ${part ? items.slice(0, part).map(p => p.name.toLowerCase()).join(', ')+' removed' : 'nothing removed'}">${[0, 1, 2, 3, 6, 4, 5, 7, 8].map(i => [items[i], i]).map(([p, i]) => i < part ? '' : `<g data-part="${i}">${p.base && i === part ? `<path d="${p.base}" fill="#3a3d41"/>` : ''}${face(i === 8 ? {...p, d: p.head} : p)}${i === part ? mark(i === 8 ? {...p, d: p.head} : p) : ''}</g>`).reverse().join('')}</svg>`;
+// A slice across the middle. Depth is doubled so the thin parts can be seen
+const drawCut = () => {
+  const bar = (x1, x2, z, t, fill) => `<rect x="${x1}" y="${(17-z-t)*2}" width="${x2-x1}" height="${t*2}" fill="${fill}"/>`, W = c.w/2, L = c.cavX-c.cavW/2, R = c.cavX+c.cavW/2, bL = c.btnX-c.btnBody/2, bR = c.btnX+c.btnBody/2, wL = c.cavX-c.winW/2, wR = c.cavX+c.winW/2, m = metalNow().flat;
+  const s = [
+    bar(-W+c.lip, wL, 15, 2, '#0b0c0d')+bar(wR, c.btnX-c.btnCap/2, 15, 2, '#0b0c0d')+bar(c.btnX+c.btnCap/2, W-c.lip, 15, 2, '#0b0c0d'),
+    bar(c.cavX-32, c.cavX+32, 14.5, .5, '#7fb2cf'),
+    bar(c.cavX-34.5, c.cavX+34.5, 11, 3.5, '#2b2e32')+bar(c.cavX-28.8, c.cavX+28.8, 13.9, .6, '#5aa9ff')+bar(c.cavX-43, c.cavX+43, 9.4, 1.6, '#21457d'),
+    bar(c.btnX-6, c.btnX+6, 4, 7, '#3a3d41')+bar(c.btnX-6, c.btnX+6, 11, 6.6, '#1d1f21'),
+    bar(-35.25, -12.75, 5, 1.6, '#17181a')+bar(-29.5, -22.5, 6.6, .9, '#6a6e73'),
+    bar(-12.7, -9.5, 4.8, 2, '#b9bdc1')+bar(-9.5, 9.5, 4.2, 3, '#17181a')+bar(9.5, 20, 4.4, 2.6, '#33363a'),
+    bar(-W, L, 3, 12, m)+bar(R, bL, 3, 12, m)+bar(bR, W, 3, 12, m),
+    bar(-W, W, 0, 3, '#34373b'),
+    `<path d="M${-c.screwX-2.75} 38V34H${-c.screwX-1.5}V10H${-c.screwX+1.5}V34H${-c.screwX+2.75}V38Z" fill="#e6e7e8" stroke="#55585c" stroke-width=".4" stroke-dasharray="1.2 .8"/>`];
+  const spots = [[-52, -8], [-28, -8], [c.cavX, -8], [c.btnX, -11], [-24, 46], [2, 46], [57.6, 46], [28, 46], [-c.screwX, 46]], ends = [[-52, 1], [-28, 4.6], [c.cavX, 10], [c.btnX, 4], [-24, 22], [2, 23], [57.6, 20], [28, 31], [-c.screwX, 36]];
+  return `<svg viewBox="-66 -18 132 72" role="img" aria-label="Slice through the case showing how the parts sit inside">${[6, 7, 8, 5, 4, 3, 2, 1, 0].map(i => `<g data-part="${i}" ${i === part ? 'stroke="#0a63d8" stroke-width=".9"' : ''}>${s[i]}</g>`).join('')}${spots.map(([x, y], i) => `<g data-part="${i}"><path d="M${x} ${y}L${ends[i][0]} ${ends[i][1]}" stroke="${i === part ? '#0a63d8' : '#171717'}" stroke-width=".4"/><circle cx="${ends[i][0]}" cy="${ends[i][1]}" r=".8" fill="${i === part ? '#0a63d8' : '#f6f6f5'}"/>${badge(x, y, i)}</g>`).join('')}</svg>`;
+};
+const wayNotes = {apart: 'Drag the slider to close it up. Tap any part to pick it.', peel: () => part ? part === 8 ? 'Everything else is off. Only the four screws are left.' : `Removed so far: ${part} of 8. Press Next to take off another layer.` : 'Nothing removed yet. Press Next to take off the front plate.', cut: 'A slice through the middle, seen from below, with the front at the top. Depth is drawn twice as large. The screw is really nearer the corner. Heights inside are estimates until you measure your parts.'};
+function drawParts() {
+  const p = items[part], n = wayNotes[way];
+  $('stage').innerHTML = {apart: drawApart, peel: drawPeel, cut: drawCut}[way]();
+  $('spreadbox').hidden = way !== 'apart';
+  $('waynote').textContent = typeof n === 'function' ? n() : n;
+  $('detail').innerHTML = `<h3>${part+1}. ${p.name}</h3><p class="soft">${p.size}</p><p>${p.what}</p><p>${p.fit}</p>`;
+  $('part-prev').disabled = part === 0; $('part-next').disabled = part === items.length-1;
+  for (const b of $('ways').children) b.setAttribute('aria-pressed', b.id === 'way-'+way);
+  for (const b of document.querySelectorAll('#partlist button')) b.setAttribute('aria-pressed', +b.dataset.pick === part);
+}
+$('partlist').innerHTML = items.map((p, i) => `<li><button data-pick="${i}"><span>${i+1}</span>${p.name}</button></li>`).join('');
+$('partlist').onclick = e => { const b = e.target.closest('button'); if (b) { part = +b.dataset.pick; drawParts(); } };
+$('stage').onclick = e => { const g = e.target.closest('[data-part]'); if (g) { part = +g.dataset.part; drawParts(); } };
+$('part-prev').onclick = () => { part--; drawParts(); };
+$('part-next').onclick = () => { part++; drawParts(); };
+$('spread').oninput = e => { spread = e.target.value/100; drawParts(); };
+for (const b of $('ways').children) b.onclick = () => { way = b.id.slice(4); drawParts(); };
+$('colours').addEventListener('click', drawParts);   // the frame here follows the chosen colour
+drawParts();
+}
+
+/* ---------- Drawing with dimensions ---------- */
+const dim = (x1, y1, x2, y2, txt) => {
+  const v = x1 === x2, mx = (x1+x2)/2, my = (y1+y2)/2, ends = v ? `M${x1-1.4} ${y1}h2.8M${x1-1.4} ${y2}h2.8` : `M${x1} ${y1-1.4}v2.8M${x2} ${y1-1.4}v2.8`;
+  return `<path d="M${x1} ${y1}L${x2} ${y2}${ends}" stroke="var(--blue)" stroke-width=".4"/><text transform="translate(${v ? mx-1.6 : mx} ${v ? my : my-1.6})${v ? ' rotate(-90)' : ''}" text-anchor="middle" font-size="4.6" font-weight="600" fill="var(--blue)">${txt}</text>`;
+};
+const X = c.cavX, W = c.w/2, H = c.h/2;
+$('plan').innerHTML = `<svg viewBox="-82 -54 146 100" role="img" aria-label="Front drawing: outside ${c.w} by ${c.h}, window ${c.winW} by ${c.winH}, screws ${2*c.screwX} by ${2*c.screwY} apart">
+  <g fill="none" stroke="var(--ink)" stroke-width=".5"><path d="${rrect(c.w, c.h, c.r)}"/><path d="${parts[0].d}"/><path d="${rrect(86, 50, 1, X)}" stroke-dasharray="2 1.4" stroke="var(--soft)"/>${corners(c.screwX, c.screwY).map(p => `<path d="${hole(...p, c.screwD)}" stroke="var(--soft)"/>`).join('')}</g>
+  ${dim(-W, -45, W, -45, c.w)}${dim(-c.screwX, -36, c.screwX, -36, 2*c.screwX + ' between screws')}${dim(-74, -H, -74, H, c.h)}${dim(-65, -c.screwY, -65, c.screwY, 2*c.screwY)}
+  ${dim(X-c.winW/2, -12, X+c.winW/2, -12, c.winW + ' window')}${dim(X+22, -c.winH/2, X+22, c.winH/2, c.winH)}
+  ${t(X-27, 12, 4.2, 'Dashed: module, 86 × 50', 'fill="var(--soft)"')}${t(c.btnX, 13, 4.2, 'Ø ' + c.btnCap, mid+' fill="var(--ink)"')}
+  ${t(0, 42, 4.6, `Corner radius ${c.r}, screw holes ${c.screwD}`, mid+' fill="var(--ink)"')}</svg>`;
+let y = 6;
+$('stack').innerHTML = `<svg viewBox="0 0 104 80" role="img" aria-label="Layers making ${D} millimetres in total">
+  ${parts.flatMap(p => Array(p.count).fill(p)).map((p, i, all) => { const h = p.t*3.7, top = y; y += h; return `<rect x="16" y="${top}" width="40" height="${h-.8}" fill="${i === 0 || i === all.length-1 ? 'var(--ink)' : 'var(--soft)'}"/>${t(60, top+h/2+1.4, 4.8, p.name + ', ' + p.t, 'fill="var(--ink)"')}`; }).join('')}
+  ${dim(9, 6, 9, y-.8, D + ' total')}</svg>`;
+$('flat').innerHTML = parts.map(p => `<div><svg viewBox="-61 -33 122 66" role="img" aria-label="${p.name}"><path d="${p.d}"/></svg><h3>${p.name}</h3><p class="soft">Make ${p.count}, ${p.t} mm<br>${p.note}</p></div>`).join('');
+
+/* ---------- Lists ---------- */
+const list = (id, rows) => $(id).innerHTML = rows.map(([a, b, u]) => `<div><dt>${u ? `<a href="${u}">${a}</a>` : a}</dt><dd>${b}</dd></div>`).join('');
+list('hard', [
+  ['ESP32-C3 SuperMini, about ₹250–350', 'The small computer. It has Bluetooth and USB-C.', 'https://robocraze.com/products/esp32-c3-mini-development-board-unsoldered'],
+  ['2.8 inch SPI touchscreen, about ₹900–1,100', 'ILI9341 screen with XPT2046 pressure touch, which works with gloves. Make sure the listing says touch.', 'http://www.lcdwiki.com/2.8inch_SPI_Module_ILI9341_SKU:MSP2807'],
+  ['Power button', 'A 12 × 12 mm push switch with a gloss black round cap and a printed white symbol.'],
+  ['Backlight control', 'One S8550 transistor, one 1k resistor and two 10k resistors. They let the button turn the backlight off without overloading a pin.'],
+  ['5 V USB supply from the bike', 'Straight from a USB port, or through a 12 V to 5 V USB adapter. Never feed 12 V to the board.'],
+  ['Mount', 'A handlebar clamp with the 38 × 30 mm AMPS pattern, or a padded base strapped to the tank.'],
+  ['Case', '2 mm gloss black acrylic for the front and 3 mm sheet for the rest, or 3D-printed layers in PETG or ASA. The metal look is spray paint. Four M3 × 14 screws and M3 nuts close it.']
+]);
+list('soft', [
+  ['OpenStreetMap', 'The real roads in this design. Free to use with credit. It has no live traffic.', 'https://www.openstreetmap.org/copyright'],
+  ['Arduino IDE', 'The program you used with the Uno. Add ESP32 board support.', 'https://github.com/arduino/arduino-ide'],
+  ['Adafruit GFX and ILI9341', 'Draw the pages on the screen.', 'https://github.com/adafruit/Adafruit_ILI9341'],
+  ['XPT2046_Touchscreen', 'Reads your taps.', 'https://github.com/PaulStoffregen/XPT2046_Touchscreen'],
+  ['Velxio', 'Runs the code on a simulated board in your browser.', 'https://velxio.dev/examples/c3-ili9341/'],
+  ['CatDrive', 'Android app and ESP32 code that send Google Maps directions over Bluetooth. Still to be tried with your Pixel 9a.', 'https://github.com/maisonsmd/esp32-google-maps'],
+  ['ChronosESP32', 'Library for directions, music controls and notifications.', 'https://github.com/fbiego/chronos-esp32'],
+  ['Inkscape and FreeCAD', 'Edit the flat layers, or turn them into printable parts.', 'https://github.com/FreeCAD/FreeCAD']
+]);
+}
+</script>
+</body>
+</html>

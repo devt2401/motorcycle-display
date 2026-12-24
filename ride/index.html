@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live ride preview</title>
+<meta name="claude:search" content="A realistic 3D view of a small motorcycle navigation display on a fuel tank at dusk. The phone starts in the rider's pocket and can be shown on the handlebar. Both screens follow the same simulated ride from Bandstand to Marine Drive in Mumbai, with a moving map, turns, speed and traffic colours. Choose from five mounting positions and three routes, change the playback speed, skip to the next turn or move the camera.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#10151d;color:#f3f1ec;font:16px/24px Barlow,Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{position:relative;height:100vh;height:100svh;min-height:560px;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#view{touch-action:pan-y;cursor:grab}#view:active{cursor:grabbing}
+header{position:absolute;left:24px;top:20px;pointer-events:none;text-shadow:0 1px 8px #000a}
+h1{font-size:28px;line-height:32px;font-weight:500;margin:0}
+p{margin:4px 0 0;max-width:46ch}
+footer{position:absolute;inset:auto 0 0;padding:48px 24px 16px;background:linear-gradient(#0000,#0b0e13e6 45%);pointer-events:none}
+footer>*{pointer-events:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center}
+.set{display:flex;gap:4px}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 11px;border-radius:8px;border:1px solid #ffffff40;background:#12171fcc;color:inherit;cursor:pointer;transition:background-color 150ms,border-color 150ms;white-space:nowrap}
+select{font:inherit;font-weight:600;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid #ffffff40;background:#12171f;color:inherit;cursor:pointer}label{display:flex;align-items:center;gap:8px}
+button:hover,select:hover{border-color:#fff}button[aria-pressed=true]{background:#f3f1ec;color:#12171f;border-color:#f3f1ec}
+button:focus-visible,select:focus-visible,#view:focus-visible{outline:3px solid #6db6ff;outline-offset:2px}
+#note{font-size:14px;line-height:20px;text-align:center;margin:12px auto 0;max-width:none;color:#d2d0ca}
+#note a{color:inherit}
+#wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+@media(max-width:700px){header{left:16px;top:14px}h1{font-size:24px;line-height:28px}header p{font-size:14px;line-height:20px;margin-top:2px}label{font-size:14px;gap:6px}select{padding:8px 6px;font-size:16px;max-width:200px}footer{padding:32px 12px 10px}.bar{gap:6px 12px}button{padding:8px 10px;font-size:15px}#note{font-size:13px;line-height:18px;margin-top:8px}}
+</style>
+</head>
+<body>
+<main>
+  <canvas id="road" aria-hidden="true"></canvas>
+  <canvas id="view" tabindex="0" role="img" aria-label="A navigation display mounted on a motorcycle, following a simulated ride"></canvas>
+  <header><h1>Live ride preview</h1><p>Bandstand to Marine Drive</p><p id="why" role="status"></p></header>
+  <div id="wait">Loading the scene</div>
+  <footer id="foot">
+    <div class="bar">
+      <label>Mount <select id="place"></select></label>
+      <label>Route <select id="routes"></select></label>
+      <div class="set" id="rates" role="group" aria-label="Playback speed"></div>
+      <div class="set" id="looks" role="group" aria-label="Camera"></div>
+      <div class="set"><button id="pocket">Show phone</button><button id="pause">Pause</button><button id="skip">Next turn</button></div>
+    </div>
+    <p id="note">Simulated ride. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Traffic, speed and stops are samples.</p>
+  </footer>
+</main>
+<script src="city.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+const $ = id => document.getElementById(id);
+const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+let THREE;
+try { THREE = await import('three'); } catch { $('wait').textContent = 'The 3D library could not load. Check your connection and reload.'; throw new Error('three.js did not load'); }
+await Promise.all(['400', '600'].map(w => document.fonts.load(w+' 20px Barlow'))).catch(() => {});
+
+/* ---------- The ride: one position drives both screens and the road ---------- */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+for (const r of CITY.routes) {
+  r.cum = [0];
+  for (let i = 2; i < r.pts.length; i += 2) r.cum.push(r.cum.at(-1) + Math.hypot(r.pts[i]-r.pts[i-2], r.pts[i+1]-r.pts[i-1]));
+  const f = r.len/r.cum.at(-1); r.cum = r.cum.map(v => v*f);
+  r.times = [[0, r.min], ...r.steps.slice(0, -1).map(s => [s.d, s.min]), [r.len, 0]];
+  // Sample red lights: roughly one a kilometre, never on top of a turn
+  r.stops = []; for (let d = 1500; d < r.len-400; d += 900+(d*7919 % 700)) if (r.steps.every(s => Math.abs(s.at-d) > 90)) r.stops.push(d);
+}
+let route = 0, d = 470, v = 9, wait = 0, rate = 4, paused = still, passed = new Set(), heading = 0, turning = 0, ended = 0;
+const trip = () => CITY.routes[route];
+const at = (r, d) => { d = clamp(d, 0, r.len); let a = 0, b = r.cum.length-1; while (b-a > 1) { const m = a+b >> 1; r.cum[m] <= d ? a = m : b = m; }
+  const f = (d-r.cum[a])/((r.cum[b]-r.cum[a]) || 1), i = a*2; return [r.pts[i]+(r.pts[i+2]-r.pts[i])*f, r.pts[i+1]+(r.pts[i+3]-r.pts[i+1])*f]; };
+const facing = d => { const a = at(trip(), Math.min(d, trip().len-12)-5), b = at(trip(), Math.min(d, trip().len-12)+12); return Math.atan2(b[0]-a[0], -(b[1]-a[1])); };
+const level = () => trip().seg.find(s => d < s[2])?.[0] ?? 0;
+const next = () => trip().steps.find(s => s.at > d+2) || trip().steps.at(-1);
+const left = () => { const T = trip().times; for (let i = 1; i < T.length; i++) if (d <= T[i][0]) { const [a, x] = T[i-1], [b, y] = T[i]; return x+(y-x)*(d-a)/((b-a) || 1); } return 0; };
+const clock = () => { const m = Math.floor(18*60+34+trip().min-left()); return `${Math.floor(m/60) % 24}:${String(m % 60).padStart(2, '0')}`; };
+function ride(t) {
+  if (wait > 0) { wait -= t; v = 0; return; }
+  const r = trip(), n = next(); let top = [12.2, 7.2, 3.8][level()] * (1+.05*Math.sin(d/70));
+  const slowFor = (where, speed) => { const gap = where-d; if (gap > -1) top = Math.min(top, Math.sqrt(speed*speed+3.2*Math.max(0, gap))); };
+  slowFor(n.at, n.k === 'arrive' ? .4 : n.k.startsWith('slight') ? 8 : 4.6);
+  const stop = r.stops.find(s => s > d-3 && !passed.has(s));
+  if (stop) { slowFor(stop, .3); if (stop-d < 1.2) { passed.add(stop); wait = 9; } }
+  v += clamp(top-v, -3.5*t, 1.9*t); v = Math.max(.3, v); d += v*t;
+  if (d >= r.len-1.5) { d = r.len-1; v = 0; ended = 5; }
+}
+function reset(to) { d = to; v = 8; wait = 0; ended = 0; passed.clear(); for (const s of trip().stops) if (s < d+60) passed.add(s); heading = facing(d); }
+
+/* ---------- Map drawing, shared by both screens ---------- */
+const night = {land: '#0b0f14', sea: '#0c2136', street: '#2f3c49', main: '#4b5c6d', done: '#566270', route: ['#50aaff', '#ffb020', '#ff6257']};
+const land = new Path2D(CITY.land), BLUE = '#0a64d2';
+const roads = CITY.roads.split('M').slice(1).map(s => { const n = s.match(/-?\d+/g).map(Number); let x = n[0], y = n[1], b = [x, y, x, y]; for (let i = 2; i < n.length; i += 2) { x += n[i]; y += n[i+1]; b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; } return {b, p: new Path2D('M'+s)}; });
+const tiles = Object.entries(CITY.tiles).map(([k, p]) => { const [x, y] = k.split(',').map(Number); return {x: (x+.5)*CITY.tile, y: (y+.5)*CITY.tile, p: new Path2D(p)}; });
+function drawRoute(g, r, a, b) { const p = at(r, a), q = at(r, b); g.beginPath(); g.moveTo(...p); for (let i = 0; i < r.cum.length; i++) if (r.cum[i] > a && r.cum[i] < b) g.lineTo(r.pts[i*2], r.pts[i*2+1]); g.lineTo(...q); g.stroke(); }
+function map(g, cx, cy, s, reach) {
+  const [x, y] = at(trip(), d), r = trip();
+  g.save(); g.fillStyle = night.sea; g.fillRect(-50, -50, 900, 900); g.translate(cx, cy); g.scale(s, s); g.rotate(-heading); g.translate(-x, -y);
+  g.lineJoin = g.lineCap = 'round'; g.fillStyle = night.land; g.fill(land);
+  g.strokeStyle = night.street; g.lineWidth = 5/s; for (const t of tiles) if (Math.hypot(t.x-x, t.y-y) < reach+650) g.stroke(t.p);
+  g.strokeStyle = night.main; g.lineWidth = 8/s; for (const {b, p} of roads) if (b[0] < x+reach && b[2] > x-reach && b[1] < y+reach && b[3] > y-reach) g.stroke(p);
+  const a = Math.max(0, d-reach), z = Math.min(r.len, d+reach*2.2);
+  g.strokeStyle = night.land; g.lineWidth = 14/s; drawRoute(g, r, a, z); g.lineWidth = 9.5/s; g.strokeStyle = night.done; drawRoute(g, r, a, d);
+  g.lineCap = 'butt'; for (const [l, from, to] of r.seg) if (to > d && from < z) { g.strokeStyle = night.route[l]; drawRoute(g, r, Math.max(d, from), Math.min(z, to)); }
+  g.restore();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 15, 0, 7); g.fill(); g.fillStyle = BLUE; g.fill(new Path2D(`M${cx} ${cy-10}L${cx+8} ${cy+8} ${cx} ${cy+4} ${cx-8} ${cy+8}Z`));
+}
+const text = (g, s, x, y, size, o = {}) => { g.font = `${o.w || 600} ${size}px Barlow, Arial`; g.textAlign = o.a || 'left'; g.fillStyle = o.c || '#fff'; g.fillText(s, x, y); };
+const box = (g, x, y, w, h, c, r = 12) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+function arrow(g, x, y, s, hole) {
+  const k = next().k; g.save(); g.translate(x, y); g.scale(/^left|slightL/.test(k) ? -s : s, s); g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 17; g.lineCap = g.lineJoin = 'round';
+  const head = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); g.fill(new Path2D('M-24 0L0-34 24 0Z')); g.restore(); }, line = p => g.stroke(new Path2D(p));
+  if (k === 'arrive') { g.fill(new Path2D('M0 46C-24 14-32 2-32-12A32 32 0 0 1 32-12C32 2 24 14 0 46Z')); g.fillStyle = hole; g.beginPath(); g.arc(0, -12, 12, 0, 7); g.fill(); }
+  else if (k === 'round') { line('M-4 46V26M-4 26A21 21 0 1 1 15 0'); head(20, 0, Math.PI/2); }
+  else if (k.startsWith('slight')) { line('M-12 46V16L10-8'); head(8, -6, .73); }
+  else { line('M-20 46V3H12'); head(12, 3, Math.PI/2); }
+  g.restore();
+}
+const gap = () => { const m = next().at-d; return m < 15 ? 'Now' : m < 1000 ? Math.max(10, Math.round(m/10)*10)+' m' : (m/1000).toFixed(1)+' km'; };
+const zoom = () => clamp(62/Math.max(60, next().at-d), .2, .42);
+let near = .25;
+const strip = (g, x, y, w, h) => { const r = trip(), q = w/(r.len-d); for (const [l, a, b] of r.seg) if (b > d) { g.fillStyle = night.route[l]; g.fillRect(x+(Math.max(a, d)-d)*q, y, (b-Math.max(a, d))*q+.3, h); } };
+function sheet(w, h, k) { const c = document.createElement('canvas'); c.width = w*k; c.height = h*k; const g = c.getContext('2d'); return {c, g, k, w, h}; }
+const lcd = sheet(320, 240, 3), cell = sheet(265, 591, 2.6);
+function drawLcd() {
+  const g = lcd.g; g.setTransform(lcd.k, 0, 0, lcd.k, 0, 0);
+  map(g, 172, 160, near, 230/near);
+  box(g, 8, 8, 304, 64, BLUE); arrow(g, 42, 37, .5, BLUE); text(g, gap(), 78, 40, 32); text(g, next().road, 78, 62, 18, {w: 400});
+  // Speed sits on the map, clear of the road ahead
+  box(g, 8, 122, 66, 54, '#1b222b'); text(g, Math.round(v*3.6), 41, 151, 30, {a: 'center'}); text(g, 'km/h', 41, 169, 15, {a: 'center', w: 400, c: '#c3ccd6'});
+  box(g, 8, 184, 52, 48, '#1b222b'); g.fillStyle = '#fff'; g.fill(new Path2D('M24 198h8v8h-8zM36 198h8v8h-8zM24 210h8v8h-8zM36 210h8v8h-8z'));
+  box(g, 68, 184, 184, 48, '#1b222b'); text(g, Math.max(1, Math.round(left()))+' min', 82, 212, 23); text(g, ['Clear', 'Slow', 'Heavy'][level()], 238, 211, 18, {a: 'right', c: night.route[level()]}); strip(g, 82, 221, 156, 4);
+  box(g, 260, 184, 52, 48, '#1b222b'); g.save(); g.translate(286, 208); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke(new Path2D('M0 12V4C0-2-8-2-8-10M0 4C0-2 8-2 8-10')); g.fill(new Path2D('M-13-8L-8-14-3-8ZM3-8L8-14 13-8Z')); g.restore();
+}
+function drawCell() {
+  const g = cell.g; g.setTransform(cell.k, 0, 0, cell.k, 0, 0); g.clearRect(0, 0, 265, 591); g.save(); g.beginPath(); g.roundRect(0, 0, 265, 591, 30); g.clip();
+  map(g, 132, 372, near*1.15, 330/near);
+  g.fillStyle = '#0e5c46'; g.fillRect(0, 0, 265, 132); text(g, clock(), 24, 30, 14); text(g, 'Display linked', 241, 30, 14, {a: 'right', w: 400});
+  arrow(g, 42, 82, .5, '#0e5c46'); text(g, gap(), 80, 84, 32); text(g, next().road, 80, 112, 19, {w: 400});
+  box(g, 14, 386, 58, 48, '#141a20'); text(g, Math.round(v*3.6), 43, 411, 24, {a: 'center'}); text(g, 'km/h', 43, 427, 13, {a: 'center', w: 400, c: '#c3ccd6'});
+  g.fillStyle = '#141a20'; g.fillRect(0, 446, 265, 145); text(g, Math.max(1, Math.round(left()))+' min', 20, 478, 24); text(g, ((trip().len-d)/1000).toFixed(1)+' km', 245, 478, 18, {a: 'right', w: 400, c: '#a9b4c0'}); strip(g, 20, 490, 225, 4);
+  g.fillStyle = '#e2602f'; g.fillRect(20, 512, 46, 46); g.fillStyle = '#ffc46b'; g.beginPath(); g.arc(43, 533, 11, 0, 7); g.fill(); g.fillStyle = '#0006'; g.fillRect(20, 542, 46, 16);
+  text(g, 'Demo Song', 80, 532, 17); text(g, 'Test Artist', 80, 552, 14, {w: 400, c: '#a9b4c0'}); g.fillStyle = '#fff'; g.fill(new Path2D('M190 525h6v20h-6zM200 525h6v20h-6zM228 524v22l15-11zM245 524h4v22h-4z'));
+  box(g, 90, 578, 85, 4, '#a9b4c0', 2); g.fillStyle = '#000'; g.beginPath(); g.arc(132, 25, 8, 0, 7); g.fill(); g.restore();
+}
+
+/* ---------- The road at dusk, out of focus behind the bike ---------- */
+const road = $('road'), rg = road.getContext('2d');
+const rnd = (s => () => (s = s*16807 % 2147483647)/2147483647)(77);
+const lamps = Array.from({length: 26}, (_, i) => ({z: i*9+4, side: i % 2 ? 1 : -1}));
+const cars = Array.from({length: 7}, (_, i) => ({z: 18+i*17, x: [-1.7, .3, 1.9, 4.6, 5.6, 4.9, -1.2][i], back: i > 2 && i < 6, drift: .25+rnd()*.4}));
+const towers = Array.from({length: 46}, (_, i) => ({x: (i-23)*.052+rnd()*.03, w: .03+rnd()*.05, h: .06+rnd()*.24, lit: Array.from({length: 16}, () => [rnd(), rnd(), rnd() > .45])}));
+let yaw = 0, moved = 0;
+function drawRoad(step) {
+  const w = road.width, h = road.height, hy = h*.3, f = h*.62; moved += step; yaw += (clamp(turning*-1.3, -.5, .5)-yaw)*.06; const px = yaw*w*.5;
+  const sky = rg.createLinearGradient(0, 0, 0, hy); sky.addColorStop(0, '#16233c'); sky.addColorStop(.6, '#46506d'); sky.addColorStop(1, '#c98a62'); rg.fillStyle = sky; rg.fillRect(0, 0, w, hy+1);
+  for (const b of towers) { const x = w/2+(((b.x+yaw*.35+1.8) % 2.4)-1.2)*w; rg.fillStyle = '#1d2434'; rg.fillRect(x, hy-b.h*h*.7, b.w*w, b.h*h*.7+2); for (const [a, c, on] of b.lit) if (on) { rg.fillStyle = '#ffcf8a99'; rg.fillRect(x+a*b.w*w*.9, hy-c*b.h*h*.68, w*.004, h*.007); } }
+  const ground = rg.createLinearGradient(0, hy, 0, h); ground.addColorStop(0, '#54494a'); ground.addColorStop(.25, '#2b2d34'); ground.addColorStop(1, '#17191e'); rg.fillStyle = ground; rg.fillRect(0, hy, w, h-hy);
+  const P = (x, y, z) => [w/2+px*Math.min(1, z/60)*1.4+x*f/z, hy+y*f/z, f/z];
+  rg.fillStyle = '#d9d6cbb0'; for (let z = 2-(moved % 9); z < 90; z += 9) if (z > 1.6) for (const x of [-1.9, 3.3]) { const [a, b, s] = P(x, 1.5, z), [c, e, q] = P(x, 1.5, z+3.4); rg.beginPath(); rg.moveTo(a-.08*s, b); rg.lineTo(a+.08*s, b); rg.lineTo(c+.08*q, e); rg.lineTo(c-.08*q, e); rg.fill(); }
+  rg.globalCompositeOperation = 'lighter';
+  const glow = (x, y, r, c) => { const q = rg.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, c+'cc'); q.addColorStop(.7, c+'88'); q.addColorStop(1, c+'00'); rg.fillStyle = q; rg.fillRect(x-r, y-r, 2*r, 2*r); };
+  for (const l of lamps) { l.z -= step; if (l.z < 2) l.z += 234; const [x, y, s] = P(l.side*8+.8, -5.2, l.z); if (y > -80) glow(x, y, clamp(.75*s, h*.009, h*.07), '#ffb45e'); }
+  for (const c of cars) { c.z -= c.back ? step*1.5+(step ? .05 : 0) : step*c.drift-(step ? .012*rate : 0)*8*c.drift; if (c.z < 7) c.z = c.back ? 130 : 12+rnd()*8; if (c.z > 140) c.z = 60; for (const e of [-.65, .65]) { const [x, y, s] = P(c.x+e, .7, c.z); glow(x, y, clamp(.34*s, h*.006, h*.04), c.back ? '#fff1d0' : '#ff3b2a'); } }
+  rg.globalCompositeOperation = 'source-over';
+}
+
+/* ---------- The bike, display and phone. Units are centimetres ---------- */
+const view = $('view'), gl = new THREE.WebGLRenderer({canvas: view, antialias: true, alpha: true});
+gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 1, 400);
+const M = (c, metalness, roughness, o = {}) => new THREE.MeshPhysicalMaterial({color: c, metalness, roughness, ...o});
+{ // Reflections: a dusk sky, a warm horizon and two rows of lamps
+  const e = new THREE.Scene(), add = (c, k, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide})); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
+  e.background = new THREE.Color('#141a26'); add('#8fa9dc', 2.4, 70, 46, 0, 30, 6); add('#dfe6f5', 1.6, 50, 14, 0, 16, 40); add('#ff9a5c', 2.2, 90, 7, 0, 4, -40); add('#ffffff', 5, 26, 3, -14, 26, 14); add('#ffc48a', 7, 3, 22, 34, 12, 4); add('#ffc48a', 5, 3, 22, -34, 12, -4);
+  scene.environment = new THREE.PMREMGenerator(gl).fromScene(e, .03).texture;
+}
+const sun = new THREE.DirectionalLight('#cfdcff', 1.5); sun.position.set(-14, 40, 22); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 100}); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; sun.shadow.radius = 5; sun.shadow.intensity = .75; scene.add(sun);
+scene.add(new THREE.HemisphereLight('#b9cbf0', '#6b5140', 1.5));
+const rim = new THREE.DirectionalLight('#ffb27a', 2.6); rim.position.set(10, 9, -34); scene.add(rim);
+const lamp = new THREE.PointLight('#ffb066', 0, 0, 1.4); scene.add(lamp);
+const mesh = (geo, mat, parent = scene, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+const tube = (pts, r, mat, parent = scene) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 80, r, 20), mat, parent);
+const slab = (w, h, z, r, bevel = .08) => { const s = new THREE.Shape(), x = w/2-bevel, y = h/2-bevel, q = Math.max(.05, r-bevel); s.moveTo(-x+q, -y); s.lineTo(x-q, -y); s.absarc(x-q, -y+q, q, -Math.PI/2, 0); s.lineTo(x, y-q); s.absarc(x-q, y-q, q, 0, Math.PI/2); s.lineTo(-x+q, y); s.absarc(-x+q, y-q, q, Math.PI/2, Math.PI); s.lineTo(-x, -y+q); s.absarc(-x+q, -y+q, q, Math.PI, Math.PI*1.5);
+  const g = new THREE.ExtrudeGeometry(s, {depth: z-2*bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 20}); g.translate(0, 0, bevel); return g; };
+const satin = M('#2b2d31', .75, .36), rubber = M('#18181a', 0, .78), steel = M('#c9ccd0', 1, .2), alu = M('#8d9094', 1, .38), gloss = M('#050506', 0, .28, {specularIntensity: .12, clearcoat: .6, clearcoatRoughness: .04, envMap: scene.environment, envMapIntensity: .3}), paint = M('#5a0f16', .55, .4, {clearcoat: 1, clearcoatRoughness: .03});
+// Handlebar, grips, clamp, levers and hoses
+const barLine = [[-38, 1, 9], [-27, 2.4, 5], [-15, 2.2, 0], [-7, 0, -1.2], [7, 0, -1.2], [15, 2.2, 0], [27, 2.4, 5], [38, 1, 9]]; tube(barLine, 1.12, satin);
+const barCurve = new THREE.CatmullRomCurve3(barLine.map(p => new THREE.Vector3(...p)));
+const barAt = x => { let a = 0, b = 1; for (let i = 0; i < 30; i++) { const m = (a+b)/2; barCurve.getPoint(m).x < x ? a = m : b = m; } return {p: barCurve.getPoint(a), t: barCurve.getTangent(a).normalize()}; };
+for (const s of [-1, 1]) {
+  tube([[s*25, 2.5, 4.2], [s*31, 1.95, 6.4], [s*40, .7, 9.8]], 1.62, rubber); tube([[s*21, 2.5, 1.8], [s*24, 2.5, 3.4]], 1.75, satin);
+  tube([[s*22.5, 3, 2.6], [s*23, 7, 2], [s*25, 12, .6], [s*27.5, 15, 0]], .5, satin); mesh(new THREE.CylinderGeometry(1.05, 1.15, 2, 32), satin, scene, s*22.5, 4, 2.6);
+  { const g = new THREE.Group(); g.position.set(s*29.5, 16.5, 0); g.rotation.y = -s*.22; scene.add(g); mesh(slab(13, 8, 1.6, 3.6, .5), satin, g, 0, 0, -1.7); mesh(slab(12.1, 7.1, .04, 3.2, .01), M('#aeb8c6', 1, .04), g, 0, 0, -.1); }
+  tube([[s*22, 2.6, .6], [s*27, 1.8, -.4], [s*37, .4, 3]], .42, alu);
+  tube([[s*21, 2.2, .4], [s*17, 5, -7], [s*9, 1, -12], [s*4, -8, -11]], .34, rubber); tube([[s*22, 1.6, .6], [s*18, -1, -7], [s*8, -5, -10]], .28, rubber);
+  mesh(new THREE.CylinderGeometry(1.7, 1.9, 5, 32), alu, scene, s*4.6, -2.7, -1.2); mesh(slab(3.8, 3.2, 1.5, .7, .25), alu, scene, s*4.6, .4, -1.2).rotation.x = -Math.PI/2;
+  for (const z of [-2.2, -.2]) mesh(new THREE.CylinderGeometry(.36, .36, .5, 6), steel, scene, s*4.6, 2.05, z);
+}
+const plate = mesh(slab(19, 9, 1.8, 3.4, .35), satin, scene, 0, -6.6, -1); plate.rotation.x = -Math.PI/2;
+mesh(new THREE.CylinderGeometry(1.8, 1.8, .9, 6), steel, scene, 0, -4.5, -2.6);
+// Fuel tank and filler cap
+const tank = mesh(new THREE.SphereGeometry(1, 96, 64), paint, scene, 0, -16.5, 20); tank.scale.set(14.5, 11, 19);
+const cap = new THREE.Group(); cap.position.set(0, -6.05, 25); cap.rotation.x = .16; scene.add(cap);
+mesh(new THREE.CylinderGeometry(3.3, 3.5, .5, 64), steel, cap); mesh(new THREE.CylinderGeometry(2.7, 2.8, .4, 64), alu, cap, 0, .35); mesh(slab(1.1, 2.4, .2, .5, .06), satin, cap, 0, .5).rotation.x = -Math.PI/2;
+for (let i = 0; i < 6; i++) mesh(new THREE.CylinderGeometry(.17, .17, .2, 12), satin, cap, 3*Math.cos(i*Math.PI/3), .28, 3*Math.sin(i*Math.PI/3));
+
+const texture = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = gl.capabilities.getMaxAnisotropy(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
+const lit = (tex, w, h, parent, x, y, z) => { const m = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: tex, toneMapped: false, transparent: true}), parent, x, y, z); m.castShadow = m.receiveShadow = false; return m; };
+const sheen = (w, h, r, parent, x, y, z) => { const m = mesh(slab(w, h, .02, r, .004), M('#000000', 0, .06, {transparent: true, opacity: .07, envMap: scene.environment, envMapIntensity: .4, depthWrite: false}), parent, x, y, z); m.castShadow = m.receiveShadow = false; };
+// Display, 119 x 64 x 17 mm, matching the 2D design
+const box3 = new THREE.Group(); scene.add(box3);
+mesh(slab(11.9, 6.4, 1.52, .8, .1), M('#b9bcc0', 1, .26), box3); mesh(slab(11.66, 6.16, .2, .68, .05), gloss, box3, 0, 0, 1.5);
+const lcdTex = texture(lcd.c), cellTex = texture(cell.c);
+mesh(slab(5.96, 4.52, .02, .2, .004), M('#020203', 0, .3), box3, -.42, 0, 1.695); lit(lcdTex, 5.76, 4.32, box3, -.42, 0, 1.722); sheen(5.96, 4.52, .2, box3, -.42, 0, 1.73);
+{ const b = new THREE.Group(); b.position.set(4.95, 0, 1.7); box3.add(b); const rim = mesh(new THREE.TorusGeometry(.62, .035, 16, 72), steel, b); rim.position.z = .02; const c = mesh(new THREE.CylinderGeometry(.58, .6, .12, 64), gloss, b, 0, 0, .03); c.rotation.x = Math.PI/2;
+  const s = sheet(64, 64, 4), g = s.g; g.scale(4, 4); g.translate(32, 33); g.strokeStyle = '#f2f2f2'; g.lineWidth = 4; g.lineCap = 'round'; g.stroke(new Path2D('M-10-12A15.600 15.600 0 1 0 10-12M0-20V-3')); lit(texture(s.c), .8, .8, b, 0, 0, .1); }
+mesh(slab(5.2, 4.4, .5, .6, .08), satin, box3, 0, 0, -.5);
+// Pixel 9a, 73.3 x 154.7 x 8.9 mm, in a clamp
+const cellBox = new THREE.Group(); scene.add(cellBox);
+mesh(slab(7.33, 15.47, .89, 1.15, .16), M('#4d5157', .6, .4), cellBox); mesh(slab(7.13, 15.27, .05, 1.06, .02), gloss, cellBox, 0, 0, .86);
+lit(cellTex, 6.63, 14.78, cellBox, 0, 0, .925); sheen(7, 15.1, 1, cellBox, 0, 0, .93);
+mesh(slab(5, 7, .7, .6, .1), satin, cellBox, 0, -1, -.75);
+for (const s of [-1, 1]) for (const y of [-3.6, 1.6]) { mesh(slab(.5, 1.5, 1.9, .2, .1), rubber, cellBox, s*3.95, y, -.55); mesh(slab(2, .9, .4, .2, .08), satin, cellBox, s*3, y, -.6); }
+
+/* ---------- Mounts. Each one is built from the parts it would really need ---------- */
+const V = (x, y, z) => new THREE.Vector3(x, y, z), rig = new THREE.Group(); scene.add(rig);
+const T = tank.position, R = tank.scale, tankY = (x, z) => T.y+R.y*Math.sqrt(Math.max(.02, 1-(x/R.x)**2-((z-T.z)/R.z)**2));
+const between = (a, b, rad, mat) => { const m = mesh(new THREE.CylinderGeometry(rad, rad, a.distanceTo(b), 32), mat, rig); m.position.copy(a).lerp(b, .5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); return m; };
+const ball = (p, rad = 1.05) => mesh(new THREE.SphereGeometry(rad, 32, 24), alu, rig, p.x, p.y, p.z);
+// Ball joint on the back of a device, a short arm, and a ball at the other end
+const arm = (g, to) => { g.updateMatrixWorld(true); const a = g.localToWorld(V(0, g === cellBox ? -1 : 0, -1.55)); ball(a); ball(to); between(a, to, .8, satin); const m = a.clone().lerp(to, .5), k = mesh(new THREE.CylinderGeometry(.55, .55, 2.6, 24), rubber, rig, m.x, m.y, m.z); k.rotation.z = Math.PI/2; };
+const clampOn = (x, g) => { const {p, t} = barAt(x); between(p.clone().addScaledVector(t, -1.2), p.clone().addScaledVector(t, 1.2), 1.68, satin); for (const s of [-1, 1]) { const q = p.clone().addScaledVector(t, s*.7); between(q.clone().add(V(0, -1.2, 1.35)), q.clone().add(V(0, 1.6, 1.35)), .24, steel); } const up = p.clone().add(V(0, 2.3, .7)); between(p, up, .75, satin); arm(g, up); };
+// A soft part that follows the curve of the tank
+const hug = (w, len, x, z, t, mat, round = 0) => { const g = new THREE.BoxGeometry(w, t, len, Math.ceil(w*5), 1, Math.ceil(len*5)), a = g.attributes.position; for (let i = 0; i < a.count; i++) { let u = a.getX(i)/(w/2), v = a.getZ(i)/(len/2); if (round) [u, v] = [u*Math.sqrt(1-round*v*v/2), v*Math.sqrt(1-round*u*u/2)]; const px = x+u*w/2, pz = z+v*len/2; a.setXYZ(i, px, tankY(px, pz)+a.getY(i)+t/2, pz); } g.computeVertexNormals(); return mesh(g, mat, rig); };
+const cord = (from, pts, rad = .19) => { box3.updateMatrixWorld(true); const a = box3.localToWorld(V(...from)), b = box3.localToWorld(V(from[0], from[1]-1.2, from[2]-.1)); tube([a.toArray(), b.toArray(), ...pts], rad, rubber, rig); };
+const places = {
+  bar: {name: 'Handlebar clamp', why: 'Closest to your eyes, but it needs a clamp with rubber damping.', box: [-5.2, 4.6, 3], tilt: -.6, turn: .07, phone: [6.6, 7.7, 2.2], tall: [[0, 3.9, 5.6], [0, 13.6, -2.6]],
+    build() { clampOn(tallNow ? -3 : -5.2, box3); cord([2, -3.1, .7], tallNow ? [[2.4, -2.5, 3], [1, -5, -3]] : [[-2.6, -1.8, 1.4], [-1.4, -4.8, -3.6]]); }},
+  stem: {name: 'Steering stem', why: 'Centred and well protected. It can cover the bike’s own gauges.', box: [0, 4.6, 3.4], tilt: -.62, turn: 0, phone: [11.2, 7.7, 2.2], tall: [[0, 3.9, 5.6], [0, 13.6, -2.6]],
+    build() { const b = V(0, -4, -2.6), up = V(0, 1.2, -.9); mesh(new THREE.CylinderGeometry(1.5, 1.9, 1.4, 48), satin, rig, 0, -3.9, -2.6); between(b, up, .85, satin); arm(box3, up); cord([2, -3.1, .7], [[2.6, -2, 2.4], [2, -4.8, -3.6]]); }},
+  mirror: {name: 'Mirror stem', why: 'Useful when the bar is full. The longer arm usually shakes more.', box: [-17.4, 7.4, 5], tilt: -.55, turn: .16, phone: [-5.6, 7.7, 2.2],
+    build() { const a = V(-22.75, 5.6, 2.3), up = V(-20, 6.3, 2.2); between(V(-22.65, 4.9, 2.42), V(-22.85, 6.3, 2.18), 1.1, satin); between(a, up, .6, satin); arm(box3, up); cord([2, -3.1, .7], [[-15.6, 2.4, 3.6], [-14, 1, -1.6], [-9, -2, -4]]); }},
+  strap: {name: 'Tank, strapped base', why: 'Steady and easy to lift off. You look further down from the road.', box: [0, -.4, 13.4], tilt: -.86, turn: 0, phone: [8.4, 6.6, 1.2], tall: [[0, -.4, 13.4], [0, 9.6, -.6]],
+    build() { hug(12.6, 9, 0, 12.4, .8, rubber, .5); hug(25.4, 2, 0, 12.4, .22, satin); for (const s of [-1, 1]) hug(1.6, 5.6, s*3.4, 5.6, .2, satin); const y = tankY(0, 12.4)+.8, up = V(0, y+1.1, 12); mesh(new THREE.CylinderGeometry(2.4, 2.6, .5, 48), satin, rig, 0, y+.15, 12); between(V(0, y, 12), up, .8, satin); arm(box3, up); cord([2, -3.1, .7], [[4, -5, 14.4], [6.6, -5.9, 11], [5, -6.6, 4], [2, -8, -2]]); }},
+  suction: {name: 'Tank, suction pad', why: 'For parked testing only. Heat and vibration can break the seal, so it is shown with a safety cord.', box: [0, .2, 13.4], tilt: -.86, turn: 0, phone: [8.4, 6.6, 1.2], tall: [[0, .2, 13.4], [0, 9.6, -.6]],
+    build() { hug(8.4, 8.4, 0, 12.4, .35, rubber, 1); const y = tankY(0, 12.4), up = V(0, y+2.6, 12); mesh(new THREE.LatheGeometry([[0, 1.7], [1.5, 1.7], [2, 1.3], [2.7, .7], [3.6, .3], [3.75, 0]].map(p => new THREE.Vector2(...p)).reverse(), 64), rubber, rig, 0, y+.25, 12.2).rotation.x = -.16; mesh(new THREE.CylinderGeometry(1.5, 1.7, .7, 48), satin, rig, 0, y+1.9, 12); const lever = mesh(slab(1.5, 3.4, .4, .5, .1), alu, rig, 2.3, y+2, 12.4); lever.rotation.set(-Math.PI/2, 0, -1.2); between(V(0, y+1.6, 12), up, .8, satin); arm(box3, up); cord([2, -3.1, .7], [[4.2, -5, 14.4], [6.6, -5.9, 11], [5, -6.6, 4], [2, -8, -2]]); cord([-4, 3, .3], [[-5, -4.6, 6], [-3, -4.2, 0], [-2.6, .6, -2.4]], .11); }}
+};
+let place = 'strap', tallNow = false, phoneOn = false;   // The phone starts in the rider's pocket
+function setPlace() {
+  const p = places[place]; for (const m of [...rig.children]) { rig.remove(m); m.geometry.dispose(); }
+  box3.position.set(...(tallNow && p.tall ? p.tall[0] : p.box)); box3.rotation.set(p.tilt, tallNow ? 0 : p.turn, 0); cellBox.position.set(...(tallNow && p.tall ? p.tall[1] : p.phone)); cellBox.rotation.set(-.5, tallNow || place === 'mirror' ? 0 : -.07, 0); const shown = phoneOn && look !== 'Mount'; cellBox.visible = shown;
+  p.build(); if (shown) clampOn(tallNow && p.tall ? 1.6 : cellBox.position.x, cellBox);
+  $('why').textContent = p.why; gl.shadowMap.needsUpdate = true;
+}
+
+/* ---------- Camera and layout ---------- */
+let sharp = 2, slow = 0, look = 'Display', turnX = 0, turnY = 0, goal = {t: new THREE.Vector3(), up: .58, a: 0}, eye = null;
+function layout() {
+  const w = view.clientWidth, h = view.clientHeight, tall = w/h < .95; gl.setPixelRatio(Math.min(sharp, devicePixelRatio)); gl.setSize(w, h, false); road.width = Math.round(w/3); road.height = Math.round(h/3); road.style.filter = `blur(${Math.max(4, h/110)}px)`; road.style.transform = 'scale(1.04)';
+  cam.aspect = w/h; cam.updateProjectionMatrix();
+  if (tall !== tallNow || !rig.children.length) { tallNow = tall; setPlace(); }
+  // Fit whatever should be in view: measure its corners the way the camera sees them
+  const onTank = box3.position.z > 10, side = look === 'Mount', up = goal.up = side ? (onTank ? .42 : .3) : onTank ? .74 : .58, a = goal.a = side ? (place === 'mirror' ? -1 : 1.02) : onTank && !tall ? .3 : 0;
+  const X = V(Math.cos(a), 0, -Math.sin(a)), D = V(Math.sin(a)*Math.cos(up), Math.sin(up), Math.cos(a)*Math.cos(up)), U = D.clone().cross(X), lo = V(1e3, 1e3, 1e3), hi = V(-1e3, -1e3, -1e3);
+  const parts = look === 'Phone' && phoneOn ? [[cellBox, 4.1, 7.9]] : look === 'Both' && phoneOn ? [[box3, 6, 3.3], [cellBox, 4.1, 7.9]] : [[box3, 6, 3.3]];
+  for (const [g, a, b] of parts) { g.updateMatrixWorld(true); for (const i of [-1, 1]) for (const j of [-1, 1]) { const c = g.localToWorld(V(i*a, j*b, .8)), q = V(c.dot(X), c.dot(U), c.dot(D)); lo.min(q); hi.max(q); } }
+  // Leave room for the part it stands on
+  if (side || onTank && look !== 'Phone') { const c = onTank ? V(0, -8, side ? 20 : 17) : box3.position.clone().add(V(0, -4.5, -5)), q = V(c.dot(X), c.dot(U), c.dot(D)); lo.min(q); hi.max(q); }
+  const tan = Math.tan(cam.fov*Math.PI/360), head = tall ? 104 : 28, foot = $('foot').offsetHeight-(tall ? 24 : 36), free = Math.max(.35, (h-head-foot)/h), mid = lo.clone().add(hi).multiplyScalar(.5);
+  goal.dist = Math.max((hi.y-lo.y)/(2*tan*free*.95), (hi.x-lo.x)/(2*tan*cam.aspect*(parts.length > 1 || tall ? .92 : side ? .5 : .6)))+(hi.z-lo.z)/2;
+  goal.t = X.multiplyScalar(mid.x).addScaledVector(U, mid.y).addScaledVector(D, mid.z); goal.lift = (foot-head)/h*goal.dist*tan;
+}
+function aim(dt) {
+  if (!eye) eye = {t: goal.t.clone(), dist: goal.dist, lift: goal.lift, up: goal.up, a: goal.a}; const e = still ? 1 : 1-Math.exp(-dt*5); eye.t.lerp(goal.t, e); eye.dist += (goal.dist-eye.dist)*e; eye.lift += (goal.lift-eye.lift)*e; eye.up += (goal.up-eye.up)*e; eye.a += (goal.a-eye.a)*e;
+  const up = clamp(eye.up+turnY, .15, 1.3), a = eye.a+turnX, shake = still || paused ? 0 : Math.min(1, v/10)*.018, n = performance.now()/1000;
+  cam.position.set(Math.sin(a)*Math.cos(up), Math.sin(up), Math.cos(a)*Math.cos(up)).multiplyScalar(eye.dist).add(eye.t); cam.position.y += shake*Math.sin(n*31); cam.position.x += shake*Math.sin(n*23); cam.up.set(Math.sin(yaw*.12), 1, 0); cam.lookAt(eye.t); cam.translateY(-eye.lift);
+}
+let drag = null; view.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, turnX, turnY]; view.setPointerCapture(e.pointerId); });
+view.addEventListener('pointermove', e => { if (drag) { turnX = clamp(drag[2]-(e.clientX-drag[0])*.005, -.95, .95); turnY = clamp(drag[3]+(e.clientY-drag[1])*.004, -.35, .5); } });
+for (const t of ['pointerup', 'pointercancel']) view.addEventListener(t, () => { drag = null; });
+view.addEventListener('keydown', e => { const k = {ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08]}[e.key]; if (k) { e.preventDefault(); turnX = clamp(turnX+k[0], -.95, .95); turnY = clamp(turnY+k[1], -.35, .5); } });
+
+/* ---------- Controls ---------- */
+const group = (id, items, pressed, pick) => { $(id).innerHTML = items.map((x, i) => `<button id="${id}-${i}">${x}</button>`).join(''); const mark = () => [...$(id).children].forEach((b, i) => b.setAttribute('aria-pressed', pressed(i))); [...$(id).children].forEach((b, i) => { b.onclick = () => { pick(i); mark(); }; }); mark(); };
+const choose = (id, items, pick) => { $(id).innerHTML = items.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $(id).onchange = e => pick(e.target.value); };
+choose('place', ['strap', 'suction', 'bar', 'stem', 'mirror'].map(k => [k, places[k].name]), v => { place = v; turnX = turnY = 0; setPlace(); layout(); });
+choose('routes', CITY.routes.map((r, i) => [i, 'Via '+r.via]), v => { route = +v; reset(470); });
+$('pocket').onclick = () => { phoneOn = !phoneOn; $('pocket').textContent = phoneOn ? 'Hide phone' : 'Show phone'; if (look === 'Phone' && !phoneOn || look === 'Both' && !phoneOn) $('looks-1').click(); else if (phoneOn && (look === 'Display' || look === 'Mount')) $('looks-0').click(); setPlace(); layout(); };
+group('rates', ['1×', '4×', '12×'], i => rate === [1, 4, 12][i], i => { rate = [1, 4, 12][i]; });
+group('looks', ['Both', 'Display', 'Mount', 'Phone'], i => look === ['Both', 'Display', 'Mount', 'Phone'][i], i => { look = ['Both', 'Display', 'Mount', 'Phone'][i]; if ((look === 'Both' || look === 'Phone') && !phoneOn) $('pocket').click(); turnX = turnY = 0; setPlace(); layout(); });
+const pauseText = () => { $('pause').textContent = paused ? 'Play' : 'Pause'; }; pauseText();
+$('pause').onclick = () => { paused = !paused; pauseText(); };
+$('skip').onclick = () => { const n = next(), s = trip().steps; const to = n.at-d > 150 ? n : s[s.indexOf(n)+1] || s[0]; reset(Math.max(0, to.at-130)); };
+
+/* ---------- One loop runs everything ---------- */
+new ResizeObserver(layout).observe(view); layout(); reset(470);
+let last = performance.now(), painted = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now-last)/1000); last = now; const was = d;
+  if (!paused) { if (ended > 0) { ended -= dt; if (ended <= 0) reset(20); } else for (let t = dt*rate; t > 0; t -= .05) ride(Math.min(.05, t)); }
+  const want = facing(d), diff = Math.atan2(Math.sin(want-heading), Math.cos(want-heading)), e = 1-Math.exp(-dt*2.2*Math.sqrt(rate)); heading += diff*e; turning = paused ? 0 : clamp(diff, -1, 1);
+  near += (zoom()-near)*(1-Math.exp(-dt*1.6));
+  const step = d-was; if (now-painted > 30) { painted = now; drawLcd(); lcdTex.needsUpdate = true; if (cellBox.visible) { drawCell(); cellTex.needsUpdate = true; } }
+  // On a slow device, draw fewer pixels
+  slow = dt > .028 ? slow+1 : Math.max(0, slow-1); if (slow > 90 && sharp > 1) { sharp = sharp > 1.5 ? 1.5 : 1; slow = 0; layout(); }
+  if (still && !step) { if (!drawRoad.done) { drawRoad(0); drawRoad.done = true; } } else drawRoad(clamp(step, 0, 1.4));
+  const near0 = lamps.reduce((a, l) => Math.min(a, l.z), 99); lamp.position.set(near0 % 18 > 9 ? 16 : -16, 26, 10-near0*2.4); lamp.intensity = 240/(1+near0*.35);
+  aim(dt); gl.render(scene, cam); requestAnimationFrame(frame);
+}
+$('wait').remove(); requestAnimationFrame(frame);
+window.rideState = () => ({place, draws: gl.info.render.calls, tris: gl.info.render.triangles, route: trip().via, d: Math.round(d), speed: Math.round(v*3.6), next: next().road, gap: gap(), left: Math.round(left()), clock: clock(), level: level(), wait: +wait.toFixed(1), heading: +heading.toFixed(2)});
+</script>
+</body>
+</html>

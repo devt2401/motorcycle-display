@@ -1,0 +1,61 @@
+# Motorcycle display
+
+A 2.8 inch touchscreen for a motorcycle that shows directions, music and ride information. It runs on an ESP32-C3, takes power from the bike's USB port, and fits in a 3D-printed case of 119 × 64 × 17 mm.
+
+**Status:** the code runs in the Velxio simulator with sample data. Nothing has been built yet, so the phone link, the case and outdoor use are untested.
+
+## Try it
+
+- **In the simulator:** open the [Velxio project](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a) and press Run, or load `moto-nav/moto-nav.vlx` into Velxio yourself.
+- **The design:** download this repo and open `casing/index.html` in a browser. It shows every screen, the case sizes and each layer inside.
+- **On real parts:** follow the [build guide](build-guide.md). It covers parts, wiring, the case and fitting it to the bike.
+
+Before uploading to a real board, set `SIMULATOR` to `false` in `moto-nav.ino`. Never connect 12 V to the board.
+
+## What's in here
+
+| Folder or file | What it is |
+| :- | :- |
+| `moto-nav/` | The display code (version 9), its road data and the Velxio project. `old/` has version 6 |
+| `casing/` | The 2D design page, the case sizes in `case.js` and the 3D-print files in `print/` |
+| `product/` | The finished display in 3D |
+| `ride/` | A preview of the phone map and display running together. `draft/` is an unfinished rider's view |
+| `app/` | An early phone app for fuel, parts and service records. On hold |
+| `bike-nav.ino`, `model/` | The first version, made for a different board. Kept for reference |
+| `build-guide.md` | Parts, wiring, build steps, later features and practice tasks |
+
+The `product/` and `ride/` pages load Three.js from the internet. If a browser won't run them straight from the folder, serve the folder with any local web server.
+
+## Changing things
+
+| To change | Edit | Then run |
+| :- | :- | :- |
+| The code in the Velxio file | `moto-nav/moto-nav.ino` | `node moto-nav/make-simulation.js` |
+| The case size | `casing/case.js` | `npm install manifold-3d`, then `node casing/make-print.mjs` |
+| The roads and routes | `ride/city.js` | `node moto-nav/make-route.js`, then `node moto-nav/make-simulation.js` |
+
+## Ideas for other bike electronics
+
+None of these are built. Costs are rough estimates for parts.
+
+| Idea | What it does | Main parts | Rough cost |
+| :- | :- | :- | :- |
+| Battery monitor | Warns before a weak battery leaves you stranded | ESP32, voltage sensor | ₹300–500 |
+| RFID starter lock | The starter only works after you tap a card | Arduino Nano, RC522 reader, relay | ₹400–700 |
+| Tilt and theft alarm | Sounds a buzzer if the parked bike is moved | MPU6050, buzzer | ₹400–600 |
+| Parking light | Fades out slowly after you switch off | LED strip, MOSFET, light sensor | ₹200–400 |
+| GPS tracker | Texts you the bike's location | GPS and 4G modules, SIM | ₹1,500–2,500 |
+| Tyre pressure | Shows both tyres and warns when one is low | Bluetooth valve-cap sensors, ESP32 | ₹1,000–2,000 |
+| Ride logger | Records lean angle, speed and route | MPU6050, GPS, memory card | ₹800–1,200 |
+| Crash alert | Messages a contact unless you cancel in time | Motion sensor, phone link | ₹500–1,000 |
+
+Suggested order: battery monitor, starter lock, then the alarm.
+
+- A starter lock should only control the starter button circuit. It must never be able to cut the ignition or fuel while riding, and it needs a hidden bypass switch.
+- Put a fuse close to the battery on every circuit, and use a 12 V to 5 V converter made for vehicles.
+- Leave the brakes, ABS, headlight and engine wiring alone.
+- Anything that stays on while parked needs a low-power sleep mode.
+
+## Credits
+
+Roads and coastline are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. Routes were made with Valhalla. Traffic, speed and songs are sample data.

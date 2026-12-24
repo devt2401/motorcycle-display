@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bike display model</title>
+<meta name="claude:search" content="An interactive 3D model of a small multi-use bike display on a handlebar mount. Turn it around, take the case apart, change the case colour and press its two buttons to use navigation, music and stopwatch screens. White lettering on road-sign blue. A product mock-up or prototype viewer for an ESP32 gadget.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:dark;--blue:#0a55a8;--deep:#073e7d;--ink:#fff;--soft:#d5e6fa;--yellow:#ffcb1f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--blue);color:var(--ink);font:16px/1.5 Overpass,Arial,sans-serif;overflow-x:clip}
+header,.controls,.inside{padding-inline:max(16px,4vw)}
+header{padding-block:18px 14px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;font-weight:800;margin:0 0 4px}
+h2{font-size:26px;line-height:1.1;margin:0 0 16px}
+p{margin:0;max-width:66ch}
+#stage{position:relative;height:clamp(330px,58vh,620px);background:#7fb4e6;overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+#stage canvas.flat{object-fit:contain;background:var(--deep);cursor:default}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:#062b56;font-weight:600}
+.tag{position:absolute;left:0;top:0;padding:3px 9px 1px;background:var(--deep);border-radius:4px;font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none;visibility:hidden}
+.controls{background:var(--deep);padding-block:18px 22px;display:grid;gap:18px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.label{display:block;font-weight:600;margin-bottom:8px}
+button{font:inherit;color:inherit;min-height:44px;border-radius:6px;border:2px solid #7aa9dc;background:none;padding:6px 14px 4px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff;font-weight:600}
+.key{flex:1 1 140px;background:var(--yellow);border-color:var(--yellow);color:#16202b;text-align:left;padding:10px 14px 8px;line-height:1.35;user-select:none;-webkit-user-select:none}
+.key:hover{border-color:#fff}
+.key:active{transform:translateY(2px)}
+.key b,.key span{display:block}
+.key span{font-size:15px}
+.swatch{width:44px;padding:0;background:var(--c)}
+.swatch[aria-pressed=true]{background:var(--c);outline:3px solid var(--yellow);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--yellow)}
+.inside{padding-block:32px 44px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:20px 32px;margin:0 0 28px}
+dt{font-weight:800;font-size:18px}
+dd{margin:0;color:var(--soft)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bike display model</h1>
+  <p>Drag to turn it. Press the yellow buttons on the model or below. The ride and songs are samples.</p>
+</header>
+
+<div id="stage"><div id="wait">Loading the 3D model…</div></div>
+
+<section class="controls" aria-label="Controls">
+  <div>
+    <span class="label" id="now" aria-live="polite">Navigation</span>
+    <div class="row">
+      <button class="key" id="key-app"><b>BOOT</b><span id="app-press"></span><span id="app-hold"></span></button>
+      <button class="key" id="key-action"><b>IO14</b><span id="act-press"></span><span id="act-hold"></span></button>
+    </div>
+  </div>
+  <div>
+    <span class="label">View</span>
+    <div class="row" id="views"></div>
+  </div>
+  <div>
+    <label class="label" for="explode">Take it apart</label>
+    <input type="range" id="explode" min="0" max="100" value="0">
+  </div>
+  <div>
+    <span class="label">Case colour</span>
+    <div class="row" id="colours"></div>
+  </div>
+</section>
+
+<section class="inside">
+  <h2>What you would build</h2>
+  <dl id="parts"></dl>
+  <p>Sizes are approximate, for judging the look. Measure your board and handlebar before printing a case. This shape is not proven waterproof.</p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- The screen: same apps and layout as bike-nav.ino ---------- */
+const screen = document.createElement('canvas');
+screen.width = 1280; screen.height = 680;
+const g = screen.getContext('2d');
+g.scale(4, 4);
+
+const route = [[0,0],[0,180],[140,180],[230,270],[230,430],[60,430],[60,560],[200,640]];
+const roads = ['Start Road','Mill Lane','Canal Path','Park Street','Station Road','Hill Road','Bridge Way','Finish'];
+const last = route.length - 1;
+const startOf = [0];
+for (let i = 1; i <= last; i++) startOf[i] = startOf[i-1] + Math.hypot(route[i][0]-route[i-1][0], route[i][1]-route[i-1][1]);
+const headingOf = i => Math.atan2(route[i+1][0]-route[i][0], route[i+1][1]-route[i][1]);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const songs = [
+  {title:'Demo Song One', artist:'Test Artist', sec:45, c:'#e65a30'},
+  {title:'A Longer Demo Title That Scrolls', artist:'Sample Band', sec:60, c:'#2990ff'},
+  {title:'Last Demo Song', artist:'Example Singer', sec:50, c:'#39b173'}
+];
+let ride, app = 0, navScreen = 0, night = false, song = 0, songAt = 8, playing = true, watch = 0, watchOn = false, C;
+
+const colours = () => C = night
+  ? {bg:'#000', fg:'#fff', muted:'#a5acb4', line:'#373c44', accent:'#ffbe28', on:'#000'}
+  : {bg:'#fff', fg:'#000', muted:'#555c64', line:'#cdd2d8', accent:'#005fbe', on:'#fff'};
+
+function place() {
+  let i = 0;
+  while (i < last - 1 && ride.done >= startOf[i+1]) i++;
+  const t = (ride.done - startOf[i]) / (startOf[i+1] - startOf[i]);
+  ride.x = route[i][0] + (route[i+1][0]-route[i][0])*t;
+  ride.y = route[i][1] + (route[i+1][1]-route[i][1])*t;
+  ride.next = i + 1;
+  ride.toTurn = startOf[i+1] - ride.done;
+  ride.left = startOf[last] - ride.done;
+  ride.turn = ride.next < last ? wrap(headingOf(i+1) - headingOf(i)) : 0;
+}
+function restart() { ride = {done:0, kmh:0, sec:0, heading:headingOf(0), arrived:false}; place(); }
+function updateRide(dt) {
+  if (ride.arrived) return;
+  dt *= 3;
+  ride.kmh += ((ride.toTurn < 25 ? 10 : 21) - ride.kmh) * Math.min(1, dt*.8);
+  ride.done += ride.kmh/3.6*dt; ride.sec += dt;
+  if (ride.done >= startOf[last]) { ride.done = startOf[last]; ride.arrived = true; ride.kmh = 0; }
+  place();
+  ride.heading = wrap(ride.heading + wrap(headingOf(ride.next-1) - ride.heading) * Math.min(1, dt*2));
+}
+
+const text = (t, x, y, size, c, align = 'left', bold = true) => {
+  g.font = `${bold ? 700 : 400} ${size}px Arial, Helvetica, sans-serif`;
+  g.fillStyle = c; g.textAlign = align; g.textBaseline = 'top'; g.fillText(t, x, y);
+};
+const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const tri = (c, ...p) => { g.fillStyle = c; g.beginPath(); g.moveTo(p[0],p[1]); g.lineTo(p[2],p[3]); g.lineTo(p[4],p[5]); g.fill(); };
+const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const path = (pts, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(p => g.lineTo(...p)); g.stroke(); };
+const metres = m => { if (m >= 1000) return (m/1000).toFixed(1) + ' km'; const s = m > 100 ? 10 : 5; return Math.ceil(m/s)*s + ' m'; };
+const clock = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0');
+const words = a => { const d = Math.abs(a)*180/Math.PI, side = a > 0 ? 'right' : 'left'; return d < 20 ? 'Go straight' : d < 60 ? 'Bear '+side : d < 130 ? 'Turn '+side : 'Sharp '+side; };
+
+function symbol(cx, cy, r, c) {
+  if (ride.next === last) return flag(cx, cy, r, c);
+  const a = ride.turn, dx = Math.sin(a), dy = -Math.cos(a), bx = cx - dx*r*.35, by = cy + r*.05;
+  const ex = bx + dx*r*.62, ey = by + dy*r*.62, tip = r*.52, h = r*.46;
+  path([[bx, cy + r*.9],[bx, by],[ex, ey]], r*.32, c);
+  tri(c, ex+dx*tip, ey+dy*tip, ex-dy*h, ey+dx*h, ex+dy*h, ey-dx*h);
+}
+function flag(cx, cy, r, c) {
+  const q = r/4;
+  box(cx-r/2, cy-r*.8, 5, r*1.7, c);
+  for (let i = 0; i < 12; i++) if (((i>>2) + i%4) % 2 === 0) box(cx-r/2+5+(i%4)*q, cy-r*.8+(i>>2)*q, q, q, c);
+}
+const stat = (l, v, x) => { text(l, x, 127, 16, C.muted, 'left', false); text(v, x, 146, 21, C.fg); };
+
+function drawNav() {
+  if (ride.arrived) {
+    flag(62, 80, 56, C.accent);
+    text('You have arrived', 118, 36, 22, C.fg);
+    text((ride.done/1000).toFixed(2) + ' km ridden', 118, 70, 21, C.fg, 'left', false);
+    text('Hold IO14 to restart', 118, 108, 16, C.muted, 'left', false);
+  } else if (navScreen === 0) {
+    const near = ride.toTurn <= 40, ink = near ? C.on : C.fg, end = ride.next === last;
+    if (near) box(0, 0, 320, 118, C.accent);
+    symbol(58, 58, 48, ink);
+    text(metres(ride.toTurn), 122, 9, 44, ink);
+    text(end ? 'Finish ahead' : words(ride.turn), 122, 58, 22, ink, 'left', false);
+    if (!end) text(roads[ride.next], 122, 86, 22, ink);
+    box(0, 118, 320, 1, C.line);
+    stat('km/h', Math.round(ride.kmh), 14);
+    stat('Left', metres(ride.left), 106);
+    stat('Time', Math.max(1, Math.ceil(ride.left/(21/3.6)/60)) + ' min', 220);
+  } else if (navScreen === 1) {
+    const cx = 214, cy = 118, c = Math.cos(ride.heading), n = Math.sin(ride.heading);
+    const p = route.map(([x, y]) => { const dx = x-ride.x, dy = y-ride.y; return [cx+(dx*c-dy*n)*.55, cy-(dx*n+dy*c)*.55]; });
+    path([...p.slice(0, ride.next), [cx, cy]], 9, C.line);
+    path([[cx, cy], ...p.slice(ride.next)], 9, C.accent);
+    dot(...p[last], 9, C.fg); dot(...p[last], 4, C.bg);
+    dot(cx, cy, 15, C.bg); tri(C.fg, cx, cy-13, cx-10, cy+10, cx+10, cy+10);
+    box(0, 0, 108, 170, C.bg); box(108, 0, 1, 170, C.line);
+    symbol(54, 44, 34, C.fg);
+    text(metres(ride.toTurn), 54, 88, 21, C.fg, 'center');
+    text(Math.round(ride.kmh), 54, 119, 21, C.fg, 'center');
+    text('km/h', 54, 145, 16, C.muted, 'center', false);
+  } else {
+    text(Math.round(ride.kmh), 196, 14, 102, C.fg, 'right');
+    text('km/h', 212, 72, 22, C.muted);
+    box(0, 118, 320, 1, C.line);
+    stat('Ridden', (ride.done/1000).toFixed(2) + ' km', 14);
+    stat('Average', (ride.sec > 1 ? ride.done/ride.sec*3.6 : 0).toFixed(1), 132);
+    stat('Time', clock(ride.sec), 232);
+  }
+}
+function nextSong() { song = (song+1) % songs.length; songAt = 0; playing = true; }
+function drawMusic() {
+  const s = songs[song], x = 126, w = 182;
+  box(14, 14, 96, 96, s.c); dot(62, 62, 34, '#000'); dot(62, 62, 11, s.c);
+  g.save(); g.beginPath(); g.rect(x, 14, w, 32); g.clip();
+  g.font = '700 22px Arial, Helvetica, sans-serif';
+  const wide = g.measureText(s.title).width, shift = wide > w ? songAt*35 % (wide+40) : 0;
+  text(s.title, x-shift, 17, 22, C.fg);
+  if (wide > w) text(s.title, x+wide+40-shift, 17, 22, C.fg);
+  g.restore();
+  text(s.artist, x, 48, 17, C.muted, 'left', false);
+  if (playing) { box(x, 78, 9, 30, C.fg); box(x+16, 78, 9, 30, C.fg); } else tri(C.fg, x, 78, x, 108, x+26, 93);
+  text(playing ? 'Playing' : 'Paused', x+40, 85, 17, C.fg, 'left', false);
+  box(14, 126, 292, 6, C.line); box(14, 126, 292*songAt/s.sec, 6, C.accent);
+  text(clock(songAt), 14, 142, 17, C.muted, 'left', false);
+  text(clock(s.sec), 306, 142, 17, C.muted, 'right', false);
+}
+function drawWatch() {
+  text(clock(watch), 160, 24, 102, C.fg, 'center');
+  text(watchOn ? 'IO14: stop' : watch > 0 ? 'IO14: start    Hold: reset' : 'IO14: start', 160, 142, 17, C.muted, 'center', false);
+}
+
+const apps = [
+  {name:'Navigation', draw:drawNav, press:() => navScreen = (navScreen+1)%3, hold:restart, says:['next nav screen','restart ride']},
+  {name:'Music', draw:drawMusic, press:() => playing = !playing, hold:nextSong, says:['play or pause','next song']},
+  {name:'Stopwatch', draw:drawWatch, press:() => watchOn = !watchOn, hold:() => { watchOn = false; watch = 0; }, says:['start or stop','reset']}
+];
+function drawScreen() {
+  box(0, 0, 320, 170, C.bg);
+  apps[app].draw();
+  if (app && !ride.arrived && ride.toTurn <= 40) {
+    box(0, 118, 320, 52, C.accent);
+    symbol(30, 144, 21, C.on);
+    text(ride.next === last ? 'Finish' : words(ride.turn), 62, 134, 22, C.on);
+    text(metres(ride.toTurn), 308, 134, 22, C.on, 'right');
+  }
+}
+function says() {
+  $('now').textContent = apps[app].name;
+  $('app-press').textContent = 'Press: next app';
+  $('app-hold').textContent = night ? 'Hold: day colours' : 'Hold: night colours';
+  $('act-press').textContent = 'Press: ' + apps[app].says[0];
+  $('act-hold').textContent = 'Hold: ' + apps[app].says[1];
+}
+
+/* ---------- Buttons: a hold is 0.8 s, as on the board ---------- */
+const keys = [
+  {el:$('key-app'), press:() => app = (app+1) % apps.length, hold:() => { night = !night; colours(); }},
+  {el:$('key-action'), press:() => apps[app].press(), hold:() => apps[app].hold()}
+];
+const down = k => { if (k.down) return; k.down = true; k.held = false; k.timer = setTimeout(() => { k.held = true; k.hold(); says(); }, 800); };
+const up = k => { if (!k.down) return; k.down = false; clearTimeout(k.timer); if (!k.held) { k.press(); says(); } };
+const cancel = k => { k.down = false; clearTimeout(k.timer); };
+for (const k of keys) {
+  let handled = false;
+  k.el.addEventListener('pointerdown', () => { handled = true; down(k); });
+  k.el.addEventListener('pointerup', () => up(k));
+  k.el.addEventListener('pointerleave', () => cancel(k));
+  k.el.addEventListener('pointercancel', () => cancel(k));
+  k.el.addEventListener('contextmenu', e => e.preventDefault());
+  k.el.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { handled = true; e.preventDefault(); down(k); } });
+  k.el.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') up(k); });
+  k.el.addEventListener('blur', () => cancel(k));
+  k.el.addEventListener('click', () => { if (!handled) { k.press(); says(); } handled = false; });
+}
+
+/* ---------- Page lists ---------- */
+$('parts').innerHTML = [
+  ['Front cover', 'About 76 × 38 mm, with a window over the screen and two caps that push the board’s buttons.'],
+  ['LilyGO T-Display S3', 'The computer and its 1.9 inch screen on one board, about 62 × 26 mm. USB-C charges and programs it.'],
+  ['LiPo battery', 'A flat 3.7 V cell behind the board. Check its plug polarity against the board first.'],
+  ['Back case', 'Holds the battery and board. The whole case is about 20 mm deep.'],
+  ['Handlebar clamp', 'Drawn for a 31.8 mm bar. Many bars are 25.4 mm, so measure yours.']
+].map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
+
+const views = {
+  Rider:  {yaw:0,    pitch:.86, dist:300, look:[0,28,0],  apart:0},
+  'Close up': {yaw:0, pitch:.96, dist:135, look:[0,34,24], apart:0},
+  Side:   {yaw:1.15, pitch:.3,  dist:270, look:[0,18,8],  apart:0},
+  Inside: {yaw:1.2,  pitch:.3, dist:400, look:[0,62,36], apart:1}
+};
+const cam = {yaw:.5, pitch:.7, dist:270, look:[0,26,10], apart:0};
+let goal = {...cam};
+$('views').innerHTML = Object.keys(views).map((v, i) => `<button id="view-${i}" aria-pressed="false">${v}</button>`).join('');
+const mark = b => { for (const o of $('views').children) o.setAttribute('aria-pressed', o === b); };
+for (const b of $('views').children) b.onclick = () => { goal = {...views[b.textContent]}; $('explode').value = goal.apart*100; mark(b); };
+$('explode').oninput = e => { goal.apart = e.target.value/100; mark(null); };
+
+const cases = {Graphite:'#2b3037', White:'#eef0f2', Yellow:'#ffc21a', Red:'#d2322d'};
+let paint = () => {};
+$('colours').innerHTML = Object.entries(cases).map(([n, c], i) => `<button class="swatch" id="case-${i}" style="--c:${c}" aria-label="${n}" title="${n}" aria-pressed="${!i}"></button>`).join('');
+for (const b of $('colours').children) b.onclick = () => { paint(cases[b.title]); for (const o of $('colours').children) o.setAttribute('aria-pressed', o === b); };
+
+/* ---------- 3D scene, in millimetres. x = along the bar, y = up, z = towards the rider ---------- */
+const stage = $('stage');
+let render3d = null;
+function build() {
+  const T = THREE;
+  const renderer = new T.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const scene = new T.Scene();
+  scene.background = new T.Color('#7fb4e6').convertSRGBToLinear();
+  scene.fog = new T.Fog(scene.background, 1500, 5200);
+  const camera = new T.PerspectiveCamera(34, 1, 5, 7000);
+
+  const mat = (c, rough = .6, metal = 0) => new T.MeshStandardMaterial({color:new T.Color(c).convertSRGBToLinear(), roughness:rough, metalness:metal});
+  const add = (parent, geo, m, x = 0, y = 0, z = 0) => {
+    const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o;
+  };
+  const rod = (parent, a, b, r1, r2, m) => {
+    const p = new T.Vector3(...a), q = new T.Vector3(...b), d = q.clone().sub(p);
+    const o = add(parent, new T.CylinderGeometry(r2, r1, d.length(), 40), m);
+    o.position.copy(p).addScaledVector(d, .5);
+    o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0), d.normalize());
+    return o;
+  };
+  const rounded = (w, h, r, P = T.Shape) => {
+    const s = new P(), x = -w/2, y = -h/2;
+    s.moveTo(x+r, y); s.lineTo(x+w-r, y); s.absarc(x+w-r, y+r, r, -Math.PI/2, 0); s.lineTo(x+w, y+h-r); s.absarc(x+w-r, y+h-r, r, 0, Math.PI/2);
+    s.lineTo(x+r, y+h); s.absarc(x+r, y+h-r, r, Math.PI/2, Math.PI); s.lineTo(x, y+r); s.absarc(x+r, y+r, r, Math.PI, Math.PI*1.5);
+    return s;
+  };
+  const slab = (shape, depth, bevel = 0) => new T.ExtrudeGeometry(shape, {depth:depth-2*bevel, bevelEnabled:bevel > 0, bevelSize:bevel, bevelThickness:bevel, bevelOffset:-bevel, bevelSegments:4, curveSegments:14}).translate(0, 0, bevel);
+
+  scene.add(new T.HemisphereLight(0xdcecff, 0x4a5058, .62));
+  const sun = new T.DirectionalLight(0xfff4e0, .8);
+  sun.position.set(-160, 330, 190); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .4;
+  Object.assign(sun.shadow.camera, {left:-190, right:190, top:190, bottom:-190, near:50, far:900});
+  scene.add(sun);
+
+  // Bike and road
+  const black = mat('#1b1e22', .45, .3), rubber = mat('#24272b', .95), silver = mat('#b9c0c8', .3, .7), frame = mat('#0a55a8', .35, .1);
+  rod(scene, [-60,0,0], [60,0,0], 15.9, 15.9, black);
+  for (const s of [-1, 1]) {
+    rod(scene, [s*60,0,0], [s*110,3,3], 15.9, 11.5, black);
+    rod(scene, [s*110,3,3], [s*240,10,24], 11.5, 11.1, black);
+    rod(scene, [s*200,7,18], [s*340,14,38], 16, 16, rubber);
+    rod(scene, [s*185,-2,12], [s*300,-12,-32], 5, 4, silver);
+  }
+  rod(scene, [0,0,-12], [0,-14,-92], 17, 15, black);
+  rod(scene, [0,8,-84], [0,-190,-136], 19, 22, frame);
+  for (const s of [-1, 1]) rod(scene, [s*32,-190,-138], [s*50,-560,-245], 13, 9, frame);
+  rod(scene, [-36,-190,-138], [36,-190,-138], 16, 16, frame);
+  const wheel = new T.Group(); wheel.position.set(0, -560, -245); scene.add(wheel);
+  add(wheel, new T.TorusGeometry(325, 20, 14, 90), rubber).rotation.y = Math.PI/2;
+  add(wheel, new T.TorusGeometry(303, 8, 8, 90), silver).rotation.y = Math.PI/2;
+  for (let i = 0; i < 20; i++) { const a = i*Math.PI/10; rod(wheel, [0,0,0], [0, Math.sin(a)*300, Math.cos(a)*300], 1.2, 1.2, silver); }
+  const road = add(scene, new T.PlaneGeometry(14000, 14000), mat('#59626c', 1), 0, -906, 0); road.rotation.x = -Math.PI/2; road.castShadow = false;
+  const dashes = [];
+  for (let i = 0; i < 9; i++) { const d = add(scene, new T.PlaneGeometry(110, 900), mat('#f5f5f0', 1), -620, -903, i*1500-9000); d.rotation.x = -Math.PI/2; dashes.push(d); }
+
+  // Clamp
+  const dev = new T.Group(); dev.rotation.x = -.96; scene.add(dev);
+  const ring = new T.Shape(); ring.absarc(0, 0, 20.5, 0, Math.PI*2);
+  const hole = new T.Path(); hole.absarc(0, 0, 16, 0, Math.PI*2, true); ring.holes.push(hole);
+  const clampMat = mat('#30353c', .7);
+  const clamp = add(dev, new T.ExtrudeGeometry(ring, {depth:20, bevelEnabled:false, curveSegments:48}), clampMat, -10); clamp.rotation.y = Math.PI/2;
+  add(dev, new T.BoxGeometry(20, 20, 9), clampMat, 0, 0, 22);
+  add(dev, new T.BoxGeometry(20, 16, 9), clampMat, 0, 0, -23);
+  rod(dev, [0,-9.5,-23], [0,-7,-23], 4, 4, silver);
+
+  // Case layers. z is the distance from the bar towards the rider's eyes.
+  const layer = (z, gap) => { const o = new T.Group(); o.userData = {z, gap}; dev.add(o); return o; };
+  const back = layer(26, 0), cell = layer(28, 32), board = layer(35, 62), cover = layer(41, 96);
+  const shell = mat(cases.Graphite, .5);
+  paint = c => shell.color.set(c).convertSRGBToLinear();
+
+  add(back, slab(rounded(76, 38, 8), 2.5, .8), shell);
+  const wall = rounded(76, 38, 8); wall.holes.push(rounded(71, 33, 6, T.Path));
+  add(back, slab(wall, 12.5), shell, 0, 0, 2.4);
+  add(back, slab(rounded(3.4, 9.5, 1.6), 1.2), black, 37.9, 0, 9.5).rotation.y = Math.PI/2;   // USB opening
+
+  add(cell, slab(rounded(40, 25, 2), 5.5, .8), mat('#c6ccd3', .35, .35), -6, 0, 1);
+  add(cell, new T.BoxGeometry(5, 25.4, 5.9), mat('#e5a21c', .5), 13, 0, 3.8);
+  rod(cell, [15,4,4], [27,5,5], .8, .8, mat('#d2322d')); rod(cell, [15,1,4], [27,2,5], .8, .8, black);
+
+  add(board, slab(rounded(62, 26, 2), 1.6), mat('#14181d', .6), 0, 0, 0);
+  add(board, new T.BoxGeometry(46, 25, 2), mat('#0b0d10', .25), -5, 0, 2.6);
+  add(board, new T.BoxGeometry(7.4, 9, 3.2), silver, 28.4, 0, 2.6);
+  for (const y of [9, -9]) add(board, new T.BoxGeometry(4.5, 4.5, 2), silver, 25, y, 2.6);
+  const tex = new T.CanvasTexture(screen); tex.encoding = T.sRGBEncoding; tex.anisotropy = 8; tex.generateMipmaps = false; tex.minFilter = T.LinearFilter;
+  const lcd = add(board, new T.PlaneGeometry(42.7, 22.7), new T.MeshBasicMaterial({map:tex, fog:false}), -5, 0, 3.7); lcd.castShadow = lcd.receiveShadow = false;
+
+  const face = rounded(76, 38, 8);
+  const win = rounded(44.5, 24.5, 1.5, T.Path), shifted = new T.Path(win.getPoints(8).map(p => p.set(p.x-5, p.y))); face.holes.push(shifted);
+  add(cover, slab(face, 3.6, .7), shell);
+  const caps = [-9, 9].map(y => { const c = add(cover, new T.CylinderGeometry(4.6, 4.8, 3.4, 36), mat('#ffcb1f', .45), 27, y, 4.6); c.rotation.x = Math.PI/2; return c; });
+  caps.forEach((c, i) => c.userData.key = keys[i]);   // BOOT is the lower button, IO14 the upper
+
+  const tags = [['Front cover', cover, [-38, 0, 2]], ['Board and screen', board, [-31, 0, 1]], ['Battery', cell, [-26, 0, 4]], ['Back case', back, [-38, 0, 8]], ['Handlebar clamp', dev, [-10, 0, -20]]]
+    .map(([t, o, p]) => { const el = document.createElement('span'); el.className = 'tag'; el.textContent = t; stage.append(el); return {el, o, p:new T.Vector3(...p)}; });
+
+  $('wait').remove();
+  const cv = renderer.domElement;
+  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '3D model of the display clamped to a bicycle handlebar');
+  stage.prepend(cv);
+  let W = 1, H = 1;
+  const fit = () => { W = stage.clientWidth; H = stage.clientHeight; renderer.setSize(W, H, false); camera.aspect = W/H; camera.updateProjectionMatrix(); };
+  const sizeWatch = new ResizeObserver(fit); sizeWatch.observe(stage); fit();
+
+  // Drag to turn, tap a button cap to press it
+  const ray = new T.Raycaster(), at = new T.Vector2();
+  const hit = e => { const r = cv.getBoundingClientRect(); at.set((e.clientX-r.left)/r.width*2-1, 1-(e.clientY-r.top)/r.height*2); ray.setFromCamera(at, camera); return ray.intersectObjects(caps)[0]?.object.userData.key; };
+  let drag = null, held = null;
+  cv.addEventListener('pointerdown', e => { held = hit(e); if (held) down(held); else drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) { if (!held) cv.style.cursor = hit(e) ? 'pointer' : 'grab'; return; }
+    goal.yaw -= (e.clientX-drag[0])*.008;
+    goal.pitch = Math.min(1.45, Math.max(.05, goal.pitch + (e.clientY-drag[1])*.006));
+    drag = [e.clientX, e.clientY]; mark(null);
+  });
+  cv.addEventListener('pointerup', () => { if (held) up(held); held = drag = null; });
+  cv.addEventListener('pointercancel', () => { if (held) cancel(held); held = drag = null; });
+
+  const v = new T.Vector3();
+  render3d = dt => {
+    const k = calm ? 1 : 1 - Math.exp(-dt*6);
+    for (const n of ['yaw', 'pitch', 'dist', 'apart']) cam[n] += (goal[n]-cam[n])*k;
+    cam.look = cam.look.map((c, i) => c + (goal.look[i]-c)*k);
+    for (const l of [back, cell, board, cover]) l.position.z = l.userData.z + l.userData.gap*cam.apart;
+    for (const c of caps) c.position.z = c.userData.key.down ? 3.4 : 4.6;
+    if (!calm) for (const d of dashes) { d.position.z += ride.kmh/3.6*1000*dt; if (d.position.z > 3000) d.position.z -= 13500; }
+    if (!calm) wheel.rotation.x += ride.kmh/3.6*1000/345*dt;
+    const dist = cam.dist * Math.max(1, 1.25/camera.aspect);
+    camera.position.set(cam.look[0] + Math.sin(cam.yaw)*Math.cos(cam.pitch)*dist, cam.look[1] + Math.sin(cam.pitch)*dist, cam.look[2] + Math.cos(cam.yaw)*Math.cos(cam.pitch)*dist);
+    camera.lookAt(...cam.look);
+    tex.needsUpdate = true;
+    renderer.render(scene, camera);
+    // Labels sit left of their part and are pushed down when they would overlap
+    for (const t of tags) { t.o.localToWorld(v.copy(t.p)).project(camera); t.x = (v.x+1)/2*W; t.y = (1-v.y)/2*H - 14; }
+    let free = 6;
+    for (const t of [...tags].sort((a, b) => a.y - b.y)) {
+      const x = Math.max(6, Math.min(W - t.el.offsetWidth - 6, t.x - t.el.offsetWidth - 12)), y = Math.min(H-32, Math.max(free, t.y));
+      free = y + 32;
+      t.el.style.transform = `translate(${x}px,${y}px)`;
+      t.el.style.visibility = cam.apart > .55 ? 'visible' : 'hidden';
+    }
+
+  };
+}
+
+colours(); restart(); says();
+ride.done = 95; place();
+try { build(); } catch (err) {
+  console.error(err);
+  $('wait')?.remove();
+  screen.className = 'flat'; stage.prepend(screen);   // no 3D here: the working screen still shows
+}
+let before = performance.now();
+const frame = t => {
+  const dt = Math.min(.1, Math.max(0, (t-before)/1000)); before = t;
+  updateRide(dt);
+  if (playing) { songAt += dt; if (songAt >= songs[song].sec) nextSong(); }
+  if (watchOn) watch += dt;
+  drawScreen();
+  render3d?.(dt);
+  requestAnimationFrame(frame);
+};
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

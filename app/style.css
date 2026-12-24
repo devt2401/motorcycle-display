@@ -1,0 +1,83 @@
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f4f3,#141415);--card:light-dark(#fff,#1b1b1d);--raised:light-dark(#e9e9e8,#29292c);
+  --ink:light-dark(#171717,#ededed);--soft:light-dark(#525252,#a8a8ad);--line:light-dark(#17171718,#ededed1c);
+  --blue:light-dark(#0a63d8,#5aa9ff);--on-blue:light-dark(#fff,#0b1a2b);
+  --soon:light-dark(#9a5b00,#f0b04a);--due:light-dark(#c62828,#ff7b72);
+  --ease:cubic-bezier(.22,1,.36,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/24px Barlow,Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;padding-bottom:96px}
+.wrap{width:min(960px,100%);margin:auto;padding-inline:16px}
+h1,h2,h3,p,dl,dd,ul{margin:0;padding:0}
+h1{font-size:20px;line-height:24px;font-weight:600;overflow-wrap:anywhere}
+h2{font-size:24px;line-height:32px;font-weight:600}
+h3{font-size:16px;line-height:24px;font-weight:600;overflow-wrap:anywhere}
+.soft{color:var(--soft)}.small{font-size:14px;line-height:20px}
+.soon{color:var(--soon)}.due{color:var(--due)}
+
+/* Header and the mechanical odometer */
+header{background:#111112;color:#ededed;--soft:#a8a8ad;--raised:#29292c;--ink:#ededed;padding-block:12px 24px}
+header .wrap{display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px;min-height:44px}
+#odometer{grid-column:1/-1;display:flex;align-items:center;gap:12px;font-size:20px;color:var(--soft)}
+.drums{display:flex;gap:2px;padding:8px;border-radius:8px;background:#39393c;box-shadow:inset 0 2px 4px #000a,0 1px 0 #ffffff1f}
+.drum{position:relative;width:clamp(36px,11vw,52px);height:72px;overflow:hidden;border-radius:4px;background:#0c0c0d;color:#f4f4f3;font-size:52px;font-weight:500;line-height:72px;text-align:center}
+.drum i{display:block;font-style:normal;transition:transform 500ms var(--ease)}
+.drum b{display:block;height:72px;font-weight:500}
+.drum::after{content:"";position:absolute;inset:0;background:linear-gradient(#000d,#0000 32%,#fff1 48%,#0000 64%,#000d)}
+
+/* Controls */
+button,.pick span{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border:0;border-radius:8px;background:var(--raised);color:var(--ink);cursor:pointer;transition:background-color 150ms var(--ease),transform 150ms var(--ease)}
+button:active{transform:scale(.98)}
+button.main{background:var(--blue);color:var(--on-blue)}
+button.quiet{background:none;color:var(--soft);padding-inline:8px;margin-inline-end:-8px}
+@media(hover:hover){button:not(.main):hover{background:color-mix(in srgb,var(--raised),var(--ink) 8%)}button.main:hover{background:color-mix(in srgb,var(--blue),var(--ink) 12%)}}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+
+/* Views */
+main{padding-block:24px;display:grid;gap:32px}
+section{display:grid;gap:12px}
+.figures{display:grid;grid-template-columns:3fr 2fr 2fr;gap:16px;border-bottom:1px solid var(--line);padding-bottom:24px}
+.figures dt{color:var(--soft);font-size:14px;line-height:20px}
+.figures dd{font-size:20px;line-height:28px;font-weight:500}
+.figures div:first-child dd{font-size:32px;line-height:40px}
+.list{list-style:none;background:var(--card);border-radius:12px;overflow:hidden}
+.list li{display:flex;align-items:center;gap:8px;padding:4px 16px 4px 4px}
+.list li+li{border-top:1px solid var(--line)}
+.open{flex:1;display:grid;grid-template-columns:1fr auto;gap:0 16px;align-items:baseline;background:none;font-weight:400;text-align:start;padding:8px 12px}
+.open>:nth-child(even){text-align:end}
+.open strong{font-weight:600;overflow-wrap:anywhere}
+.life{grid-column:1/-1;height:4px;margin-top:8px;border-radius:2px;background:var(--raised);overflow:hidden}
+.life i{display:block;height:100%;background:var(--soft)}.life .soon{background:var(--soon)}.life .due{background:var(--due)}
+.chart{background:var(--card);border-radius:12px;padding:16px}
+.chart svg{display:block;width:100%;height:220px;overflow:visible}
+.chart text{font:14px Barlow,Arial,sans-serif;fill:var(--soft)}
+.empty{display:grid;gap:12px;justify-items:start;background:var(--card);border-radius:12px;padding:20px}
+#tabs{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,1fr);max-width:960px;margin:auto;padding:4px 8px;background:var(--card);border-top:1px solid var(--line)}
+#tabs button{display:grid;justify-items:center;gap:4px;min-height:56px;padding:8px 4px;background:none;color:var(--soft);font-size:14px;line-height:16px;font-weight:500}
+#tabs button[aria-current]{color:var(--blue)}
+#tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#status{background:var(--raised);padding:12px 16px;text-align:center}
+#status button{min-height:32px;padding:4px 12px;margin-inline-start:8px;background:var(--ink);color:var(--bg)}
+#toast{position:fixed;inset:auto 16px 88px;width:fit-content;margin:auto;display:flex;align-items:center;gap:16px;padding:4px 4px 4px 16px;border-radius:12px;background:var(--ink);color:var(--bg)}
+#toast button{background:none;color:inherit;text-decoration:underline}
+
+/* Entry forms: a sheet from the bottom on phones, a dialog on wide screens */
+dialog{width:min(480px,100%);max-width:none;max-height:92dvh;margin:auto auto 0;padding:20px 16px;border:0;border-radius:16px 16px 0 0;background:var(--card);color:var(--ink);overflow:auto}
+dialog::backdrop{background:#0009}
+dialog[open]{animation:rise 300ms var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+form,.setup form{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+form>*{grid-column:1/-1}form>.half{grid-column:auto}
+label{display:grid;gap:4px;align-content:start;font-weight:500}
+label small,.error{font-size:14px;line-height:20px;font-weight:400}
+label small{color:var(--soft)}
+input,select{font:inherit;width:100%;height:44px;padding:8px 12px;border:1px solid color-mix(in srgb,var(--ink),transparent 50%);border-radius:8px;background:var(--card);color:var(--ink)}
+label.check{display:flex;align-items:center;gap:12px;min-height:44px}
+label.check input{width:20px;height:20px;accent-color:var(--blue)}
+.error{color:var(--due)}
+.buttons{display:flex;gap:8px;justify-content:flex-end}.buttons .due{margin-inline-end:auto}
+@media(min-width:640px){dialog{margin:auto;border-radius:16px;padding:24px}.figures div:first-child dd{font-size:40px;line-height:48px}h2{font-size:28px;line-height:36px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

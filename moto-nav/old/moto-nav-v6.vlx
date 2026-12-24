@@ -1,0 +1,310 @@
+{
+  "format": "velxio-project",
+  "version": 1,
+  "exportedAt": "2026-12-22T11:09:48.454Z",
+  "name": "moto-nav",
+  "boards": [
+    {
+      "id": "esp32-c3",
+      "name": "ESP32-C3",
+      "boardKind": "esp32-c3",
+      "x": 160,
+      "y": 370,
+      "activeFileGroupId": "group-esp32-c3",
+      "languageMode": "arduino",
+      "serialBaudRate": 115200,
+      "libraries": [
+        "Adafruit ILI9341",
+        "Adafruit GFX Library",
+        "Adafruit BusIO",
+        "XPT2046_Touchscreen"
+      ]
+    }
+  ],
+  "fileGroups": {
+    "group-esp32-c3": [
+      {
+        "name": "sketch.ino",
+        "content": "// Motorcycle display: ESP32-C3 + 2.8\" ILI9341 screen with XPT2046 touch.\n// Pages: directions, map, music, ride, bike. Tap the icons at the bottom.\n// Button on the case: press to turn the screen off or on, hold to switch off.\n// In the simulator, type b in the Serial Monitor to drop or restore the phone.\n//\n// The ride, streets and songs are DEMO data. Later, a Bluetooth part will fill\n// in the same `ride` and `song` values from the phone, and the pages stay as is.\n//\n// Wiring (screen pin -> ESP32-C3 pin)\n//   VCC -> 3V3     GND -> GND\n//   SCK, T_CLK -> 4     SDO, T_DO -> 5     SDI, T_DIN -> 6\n//   CS -> 7   DC -> 3   RESET -> 10   T_CS -> 1\n//   Button -> 0 and GND, with a 10k resistor from 0 to 3V3\n//   LED (the backlight) -> collector of an S8550 transistor. Its emitter goes to\n//   3V3 and its base to pin 2 through 1k, with 10k from pin 2 to 3V3.\n//   The backlight can draw more than a pin can safely give, so don't skip it.\n//   In the simulator, LED goes straight to 3V3.\n\n#include <SPI.h>\n#include <Adafruit_GFX.h>\n#include <Adafruit_ILI9341.h>\n#include <XPT2046_Touchscreen.h>\n#include <Preferences.h>\n#include <esp_sleep.h>\n#include <Fonts/FreeSans9pt7b.h>\n#include <Fonts/FreeSansBold9pt7b.h>\n#include <Fonts/FreeSansBold12pt7b.h>\n#include <Fonts/FreeSansBold24pt7b.h>\n\nconst int SCK_PIN = 4, MISO_PIN = 5, MOSI_PIN = 6;\nconst int BUTTON_PIN = 0, LIGHT_PIN = 2;\nAdafruit_ILI9341 tft(7, 3, 10);  // CS, DC, RESET\nXPT2046_Touchscreen touch(1);    // T_CS\n\n// Raw touch readings at the screen edges. Every panel differs a little: tap\n// the corners, read the Serial Monitor, and put your own numbers here.\nconst int RAW_LEFT = 200, RAW_RIGHT = 3900, RAW_TOP = 200, RAW_BOTTOM = 3900;\n// Velxio mixes up across and down when the screen part is turned sideways.\n// Set this to false on the real screen.\nconst bool SIMULATOR = true;\n\nconst uint32_t HOLD_MS = 2000;  // hold the button this long to switch off\n\nconst float CRUISE_KMH = 40, TURN_KMH = 18;\n\n// Put your own bike's numbers here\nconst float TANK_KM = 300;      // how far a full tank takes you\nconst float SERVICE_KM = 5000;  // distance between services\nconst float ALERT_M = 100;      // show the next turn on every page from here\n\nstruct Point { float x, y; };\nenum Align { LEFT, CENTRE, RIGHT };\n\nconstexpr uint16_t rgb(int r, int g, int b) { return (r & 0xF8) << 8 | (g & 0xFC) << 3 | b >> 3; }\nconst uint16_t WHITE = 0xFFFF, BLUE = rgb(10, 100, 210);  // blue is for areas with white on top\nuint16_t BG, PANEL, LINE, INK, GREY, TAB_ON, STREET, ROUTE, RED;  // these change between night and day\n\n// ---------- Settings that survive switching off ----------\nPreferences memory;\nfloat sinceFuel = 0, sinceService = 0;  // km\nint limitKmh = 60;\nbool dayMode = false;\n\nvoid setColours() {\n  BG = dayMode ? WHITE : rgb(9, 12, 16);\n  INK = dayMode ? 0x0000 : WHITE;\n  PANEL = dayMode ? rgb(226, 230, 234) : rgb(29, 36, 44);\n  LINE = dayMode ? rgb(200, 206, 212) : rgb(42, 50, 59);\n  GREY = dayMode ? rgb(75, 84, 94) : rgb(169, 180, 192);\n  TAB_ON = dayMode ? rgb(160, 205, 255) : rgb(27, 63, 102);\n  ROUTE = dayMode ? BLUE : rgb(80, 170, 255);\n  RED = dayMode ? rgb(195, 20, 20) : rgb(255, 100, 90);\n  STREET = dayMode ? rgb(205, 211, 217) : rgb(39, 49, 60);\n}\nvoid loadSettings() {\n  memory.begin(\"bike\");\n  sinceFuel = memory.getFloat(\"fuel\", 0);\n  sinceService = memory.getFloat(\"service\", 0);\n  limitKmh = memory.getInt(\"limit\", 60);\n  dayMode = memory.getBool(\"day\", false);\n}\nvoid saveSettings() {\n  memory.putFloat(\"fuel\", sinceFuel);\n  memory.putFloat(\"service\", sinceService);\n  memory.putInt(\"limit\", limitKmh);\n  memory.putBool(\"day\", dayMode);\n}\n\n// ---------- Drawing in strips ----------\n// A full picture needs 150 KB, too much for this chip once Bluetooth is on.\n// So each picture is drawn four times, and each time only one strip is kept.\nconst int STRIP_H = 60;\nclass Strip : public Adafruit_GFX {\n public:\n  uint16_t pixels[320 * STRIP_H];\n  int top = 0;  // screen row where this strip starts\n  Strip() : Adafruit_GFX(320, 240) {}\n  void drawPixel(int16_t x, int16_t y, uint16_t c) override {\n    y -= top;\n    if (x >= 0 && x < 320 && y >= 0 && y < STRIP_H) pixels[y * 320 + x] = c;\n  }\n  void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t c) override {\n    y -= top;\n    if (y < 0 || y >= STRIP_H) return;\n    int end = min(320, x + w);\n    for (int i = max(0, (int)x); i < end; i++) pixels[y * 320 + i] = c;\n  }\n  void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t c) override {\n    int end = min(top + STRIP_H, y + h);\n    for (int row = max(top, (int)y); row < end; row++) drawFastHLine(x, row, w, c);\n  }\n};\nStrip s;\n\nvoid text(const String &t, int x, int y, const GFXfont *f, uint16_t c, Align align = LEFT) {\n  int16_t bx, by;\n  uint16_t w, h;\n  s.setFont(f);\n  s.setTextColor(c);\n  s.setTextWrap(false);\n  s.getTextBounds(t, 0, 0, &bx, &by, &w, &h);\n  s.setCursor(align == LEFT ? x : align == CENTRE ? x - w / 2 : x - w, y);  // y = bottom of the letters\n  s.print(t);\n}\n\nvoid thickLine(float x1, float y1, float x2, float y2, float w, uint16_t c) {\n  float dx = x2 - x1, dy = y2 - y1, len = hypotf(dx, dy);\n  if (len < 0.5f) return;\n  float nx = -dy / len * w / 2, ny = dx / len * w / 2;\n  s.fillTriangle(x1 + nx, y1 + ny, x1 - nx, y1 - ny, x2 + nx, y2 + ny, c);\n  s.fillTriangle(x1 - nx, y1 - ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, c);\n  s.fillCircle(x1, y1, w / 2, c);\n  s.fillCircle(x2, y2, w / 2, c);\n}\n\n// ---------- Demo route: metres east / north of the start ----------\nconst Point route[] = {{0, 0}, {0, 260}, {220, 260}, {220, 520}, {420, 520}, {420, 800}, {300, 920}};\nconst int POINTS = sizeof(route) / sizeof(route[0]);\n// Name of the road that starts at each point\nconst char *roads[POINTS] = {\"Start Road\", \"Ring Road\", \"Station Road\", \"Lake Road\", \"Hill Road\", \"Park Street\", \"Finish\"};\nfloat startOf[POINTS];  // distance along the route at each point\n\n// Other streets, only for looks: from x,y to x,y\nconst float streets[][4] = {\n  {-300, 260, 700, 260}, {-300, 520, 700, 520}, {-300, 120, 700, 120}, {-300, 390, 700, 390}, {-300, 700, 700, 700},\n  {0, -200, 0, 1000}, {220, -200, 220, 1000}, {420, -200, 420, 1000}, {-140, -200, -140, 1000}, {110, -200, 110, 1000}\n};\n\nstruct Ride {\n  float x, y, heading;     // heading in radians, 0 = north, clockwise\n  float speedKmh, topKmh;\n  float done, left, toTurn;  // metres\n  float turnAngle;         // radians, positive = right\n  int next;                // index of the next point\n  float seconds;\n  bool arrived;\n} ride;\n\nfloat wrapAngle(float a) {\n  while (a > PI) a -= TWO_PI;\n  while (a < -PI) a += TWO_PI;\n  return a;\n}\nfloat headingOf(int i) { return atan2f(route[i + 1].x - route[i].x, route[i + 1].y - route[i].y); }\n\nvoid placeRider() {\n  int i = 0;\n  while (i < POINTS - 2 && ride.done >= startOf[i + 1]) i++;\n  float t = (ride.done - startOf[i]) / (startOf[i + 1] - startOf[i]);\n  ride.x = route[i].x + (route[i + 1].x - route[i].x) * t;\n  ride.y = route[i].y + (route[i + 1].y - route[i].y) * t;\n  ride.next = i + 1;\n  ride.toTurn = startOf[i + 1] - ride.done;\n  ride.left = startOf[POINTS - 1] - ride.done;\n  ride.turnAngle = ride.next < POINTS - 1 ? wrapAngle(headingOf(i + 1) - headingOf(i)) : 0;\n}\n\nvoid restartRide() { ride = Ride(); placeRider(); }\n\nvoid updateRide(float dt) {\n  if (ride.arrived) return;\n  float target = ride.toTurn < 40 ? TURN_KMH : CRUISE_KMH;\n  ride.speedKmh += (target - ride.speedKmh) * min(1.0f, dt);\n  ride.topKmh = max(ride.topKmh, ride.speedKmh);\n  ride.done += ride.speedKmh / 3.6f * dt;\n  ride.seconds += dt;\n  float km = ride.speedKmh / 3600 * dt;\n  sinceFuel += km;\n  sinceService += km;\n  if (ride.done >= startOf[POINTS - 1]) {\n    ride.done = startOf[POINTS - 1];\n    ride.speedKmh = 0;\n    ride.arrived = true;\n  }\n  placeRider();\n  ride.heading = wrapAngle(ride.heading + wrapAngle(headingOf(ride.next - 1) - ride.heading) * min(1.0f, dt * 3));\n}\n\nString metres(float m) {\n  if (m >= 1000) return String(m / 1000, 1) + \" km\";\n  return String((int)ceilf(m / 10) * 10) + \" m\";\n}\nString clockText(int sec) {\n  char out[12];\n  snprintf(out, sizeof(out), \"%d:%02d\", sec / 60, sec % 60);\n  return out;\n}\nbool atFinish() { return ride.next == POINTS - 1; }\nconst char *turnWords() {\n  if (atFinish()) return \"Finish ahead\";\n  float d = fabsf(ride.turnAngle) * RAD_TO_DEG;\n  if (d < 20) return \"Go straight\";\n  if (d < 60) return ride.turnAngle > 0 ? \"Bear right\" : \"Bear left\";\n  return ride.turnAngle > 0 ? \"Turn right\" : \"Turn left\";\n}\n\nvoid turnArrow(int cx, int cy, float r, uint16_t c) {\n  float a = ride.turnAngle, dx = sinf(a), dy = -cosf(a);\n  float bx = cx - dx * r * 0.35f, by = cy + r * 0.05f;\n  float ex = bx + dx * r * 0.6f, ey = by + dy * r * 0.6f;\n  thickLine(bx, cy + r * 0.8f, bx, by, r * 0.34f, c);\n  thickLine(bx, by, ex, ey, r * 0.34f, c);\n  s.fillTriangle(ex + dx * r * 0.55f, ey + dy * r * 0.55f, ex - dy * r * 0.5f, ey + dx * r * 0.5f,\n                 ex + dy * r * 0.5f, ey - dx * r * 0.5f, c);\n}\n\n// ---------- Page 1: directions ----------\nvoid drawNav() {\n  if (ride.arrived) {\n    text(\"You have arrived\", 160, 90, &FreeSansBold12pt7b, INK, CENTRE);\n    text(\"Tap here to ride again\", 160, 124, &FreeSans9pt7b, GREY, CENTRE);\n    return;\n  }\n  turnArrow(66, 78, 58, ROUTE);\n  text(metres(ride.toTurn), 136, 70, &FreeSansBold24pt7b, INK);\n  text(atFinish() ? \"\" : roads[ride.next], 138, 106, &FreeSansBold12pt7b, INK);\n  text(turnWords(), 138, 134, &FreeSans9pt7b, GREY);\n  s.drawFastHLine(14, 152, 292, LINE);\n  text(metres(ride.left), 58, 178, &FreeSansBold9pt7b, INK, CENTRE);\n  text(String((int)ceilf(ride.left / (CRUISE_KMH / 3.6f) / 60)) + \" min\", 160, 178, &FreeSansBold9pt7b, INK, CENTRE);\n  text(String((int)roundf(ride.speedKmh)) + \" km/h\", 262, 178, &FreeSansBold9pt7b, INK, CENTRE);\n}\nvoid tapNav(int x, int y) { if (ride.arrived) restartRide(); }\n\n// ---------- Page 2: map ----------\nconst int MAP_X = 160, MAP_Y = 146;  // where the rider sits on the screen\nPoint toScreen(float x, float y) {   // turns the map so the rider points up\n  float dx = (x - ride.x) * 0.6f, dy = (y - ride.y) * 0.6f;\n  float c = cosf(ride.heading), n = sinf(ride.heading);\n  return {MAP_X + dx * c - dy * n, MAP_Y - (dx * n + dy * c)};\n}\nvoid drawMap() {\n  for (auto &r : streets) {\n    Point a = toScreen(r[0], r[1]), b = toScreen(r[2], r[3]);\n    thickLine(a.x, a.y, b.x, b.y, 8, STREET);\n  }\n  for (int i = 0; i < POINTS - 1; i++) {\n    Point a = toScreen(route[i].x, route[i].y), b = toScreen(route[i + 1].x, route[i + 1].y);\n    thickLine(a.x, a.y, b.x, b.y, 9, ROUTE);\n  }\n  s.fillCircle(MAP_X, MAP_Y, 16, BG);\n  s.fillTriangle(MAP_X, MAP_Y - 13, MAP_X - 10, MAP_Y + 9, MAP_X + 10, MAP_Y + 9, INK);\n  s.fillRect(0, 0, 320, 46, BG);\n  turnArrow(26, 23, 20, ROUTE);\n  text(ride.arrived ? \"Arrived\" : metres(ride.toTurn), 56, 32, &FreeSansBold12pt7b, INK);\n  if (!atFinish()) text(roads[ride.next], 308, 30, &FreeSans9pt7b, INK, RIGHT);\n}\n\n// ---------- Page 3: music ----------\nstruct Song { const char *title, *artist; int seconds; uint16_t colour; };\nconst Song songs[] = {\n  {\"Demo Song\", \"Test Artist\", 45, rgb(226, 96, 47)},\n  {\"Second Song\", \"Sample Band\", 60, rgb(43, 156, 143)},\n  {\"Last Song\", \"Example Singer\", 50, rgb(196, 160, 40)}\n};\nconst int SONGS = sizeof(songs) / sizeof(songs[0]);\nint song = 0;\nfloat songAt = 0;\nbool playing = true;\n\nvoid changeSong(int by) { song = (song + by + SONGS) % SONGS; songAt = 0; playing = true; }\nvoid updateMusic(float dt) {\n  if (playing) songAt += dt;\n  if (songAt >= songs[song].seconds) changeSong(1);\n}\nvoid drawMusic() {\n  const Song &now = songs[song];\n  s.fillRect(16, 16, 88, 88, now.colour);\n  s.fillCircle(60, 60, 31, BG);\n  s.fillCircle(60, 60, 10, now.colour);\n  text(now.title, 122, 42, &FreeSansBold12pt7b, INK);\n  text(now.artist, 122, 68, &FreeSans9pt7b, GREY);\n  s.fillRect(122, 90, 182, 5, LINE);\n  s.fillRect(122, 90, 182 * songAt / now.seconds, 5, ROUTE);\n  for (int i = 0; i < 3; i++) s.fillRoundRect(16 + i * 100, 116, 88, 64, 8, i == 1 ? BLUE : PANEL);\n  s.fillRect(41, 132, 6, 32, INK);\n  s.fillTriangle(73, 132, 73, 164, 49, 148, INK);\n  if (playing) { s.fillRect(147, 132, 9, 32, WHITE); s.fillRect(164, 132, 9, 32, WHITE); }\n  else s.fillTriangle(149, 130, 149, 166, 177, 148, WHITE);\n  s.fillTriangle(247, 132, 247, 164, 271, 148, INK);\n  s.fillRect(273, 132, 6, 32, INK);\n}\nvoid tapMusic(int x, int y) {\n  if (y < 108) return;\n  if (x < 110) changeSong(-1);\n  else if (x < 210) playing = !playing;\n  else changeSong(1);\n}\n\n// ---------- Page 4: ride ----------\nvoid drawRide() {\n  s.setTextSize(2);  // double-size letters\n  bool tooFast = ride.speedKmh > limitKmh;\n  text(String((int)roundf(ride.speedKmh)), 160, 100, &FreeSansBold24pt7b, tooFast ? RED : INK, CENTRE);\n  s.setTextSize(1);\n  text(tooFast ? \"Slow down\" : \"km/h\", 160, 128, &FreeSansBold9pt7b, tooFast ? RED : GREY, CENTRE);\n  s.fillRoundRect(8, 40, 56, 56, 8, PANEL);     // lower the limit\n  s.fillRect(25, 66, 22, 5, INK);\n  s.fillRoundRect(256, 40, 56, 56, 8, PANEL);   // raise the limit\n  s.fillRect(273, 66, 22, 5, INK);\n  s.fillRect(282, 57, 5, 22, INK);\n  text(\"Limit\", 36, 116, &FreeSans9pt7b, GREY, CENTRE);\n  text(String(limitKmh), 284, 116, &FreeSansBold9pt7b, INK, CENTRE);\n  s.drawFastHLine(14, 140, 292, LINE);\n  const String values[] = {String(ride.done / 1000, 2) + \" km\", clockText(ride.seconds), String((int)roundf(ride.topKmh))};\n  const char *labels[] = {\"Ridden\", \"Time\", \"Top speed\"};\n  for (int i = 0; i < 3; i++) {\n    text(values[i], 58 + i * 102, 162, &FreeSansBold9pt7b, INK, CENTRE);\n    text(labels[i], 58 + i * 102, 182, &FreeSans9pt7b, GREY, CENTRE);\n  }\n}\n\nvoid tapRide(int x, int y) {\n  if (y > 125) return;\n  if (x < 70) limitKmh = max(10, limitKmh - 5);\n  else if (x > 250) limitKmh = min(150, limitKmh + 5);\n  saveSettings();\n}\n\n// ---------- Page 5: bike ----------\nvoid drawGauge(int y, const char *label, const char *lowLabel, float left, float full, const char *button) {\n  bool low = left < full * 0.15f;\n  text(low ? lowLabel : label, 14, y + 20, low ? &FreeSansBold9pt7b : &FreeSans9pt7b, low ? RED : GREY);\n  text(String((int)max(0.0f, left)) + \" km\", 14, y + 44, &FreeSansBold12pt7b, low ? RED : INK);\n  s.fillRect(14, y + 51, 170, 5, LINE);\n  s.fillRect(14, y + 51, 170 * constrain(left / full, 0.0f, 1.0f), 5, low ? RED : ROUTE);\n  s.fillRoundRect(200, y + 8, 108, 48, 8, PANEL);\n  text(button, 254, y + 38, &FreeSansBold9pt7b, INK, CENTRE);\n}\nvoid drawBike() {\n  drawGauge(0, \"Fuel left\", \"Fuel low\", TANK_KM - sinceFuel, TANK_KM, \"Filled up\");\n  drawGauge(64, \"Service in\", \"Service soon\", SERVICE_KM - sinceService, SERVICE_KM, \"Serviced\");\n  s.fillRoundRect(14, 134, 142, 48, 8, PANEL);\n  text(dayMode ? \"Night colours\" : \"Day colours\", 85, 164, &FreeSansBold9pt7b, INK, CENTRE);\n  s.fillRoundRect(166, 134, 142, 48, 8, PANEL);\n  text(\"Screen off\", 237, 164, &FreeSansBold9pt7b, INK, CENTRE);\n}\nvoid setScreen(bool on);  // written further down, with the power button\nvoid tapBike(int x, int y) {\n  if (y > 126) {\n    if (x >= 160) { setScreen(false); return; }\n    dayMode = !dayMode;\n    setColours();\n  }\n  else if (x < 192) return;\n  else if (y < 60) sinceFuel = 0;\n  else sinceService = 0;\n  saveSettings();\n}\n\n// ---------- Phone link ----------\n// Directions, map and music come from the phone. If nothing arrives for five\n// seconds, those pages say so instead of showing an old turn.\nbool demoPhoneOn = true;\nuint32_t lastNews = 0;\nbool linked() { return millis() - lastNews < 5000; }\nvoid drawLost() {\n  text(\"Phone disconnected\", 160, 92, &FreeSansBold12pt7b, INK, CENTRE);\n  text(\"Reconnects when in range\", 160, 122, &FreeSans9pt7b, GREY, CENTRE);\n}\n\n// ---------- The page list ----------\n// One row per page: what to draw, and what a tap does. To add a page, write\n// those two functions, add a row, and add its icon in drawTabs().\nvoid noTap(int x, int y) {}\nstruct Page { void (*draw)(); void (*tap)(int x, int y); bool needsPhone; };\nconst Page pages[] = {\n  {drawNav, tapNav, true},\n  {drawMap, noTap, true},\n  {drawMusic, tapMusic, true},\n  {drawRide, tapRide, false},\n  {drawBike, tapBike, false}\n};\nconst int PAGES = sizeof(pages) / sizeof(pages[0]);\nconst int TAB_W = 320 / PAGES, TAB_Y = 192, TAB_H = 48;\nint page = 0;\n\nvoid drawTabs() {\n  for (int i = 0; i < PAGES; i++) {\n    int x = i * TAB_W + TAB_W / 2, y = TAB_Y + 25;\n    uint16_t c = i == page ? INK : GREY;\n    s.fillRect(i * TAB_W, TAB_Y, TAB_W - 1, TAB_H, i == page ? TAB_ON : PANEL);\n    if (i == page) s.fillRect(i * TAB_W, TAB_Y, TAB_W - 1, 4, ROUTE);\n    if (i == 0) {\n      thickLine(x - 6, y + 10, x - 6, y - 3, 5, c);\n      thickLine(x - 6, y - 3, x + 2, y - 3, 5, c);\n      s.fillTriangle(x + 2, y - 11, x + 2, y + 5, x + 11, y - 3, c);\n    } else if (i == 1) {\n      s.fillTriangle(x, y - 12, x - 10, y + 10, x, y + 5, c);\n      s.fillTriangle(x, y - 12, x + 10, y + 10, x, y + 5, c);\n    } else if (i == 2) {\n      s.fillCircle(x - 6, y + 8, 4, c);\n      s.fillCircle(x + 7, y + 5, 4, c);\n      thickLine(x - 3, y + 8, x - 3, y - 9, 2, c);\n      thickLine(x + 10, y + 5, x + 10, y - 12, 2, c);\n      thickLine(x - 3, y - 9, x + 10, y - 12, 4, c);\n    } else if (i == 4) {  // fuel drop\n      s.fillCircle(x, y + 4, 8, c);\n      s.fillTriangle(x, y - 13, x - 7, y, x + 7, y, c);\n    } else {\n      s.fillCircle(x, y + 4, 12, c);\n      s.fillCircle(x, y + 4, 8, i == page ? TAB_ON : PANEL);\n      s.fillRect(x - 13, y + 8, 27, 10, i == page ? TAB_ON : PANEL);\n      thickLine(x, y + 5, x + 5, y - 2, 3, c);\n    }\n  }\n}\n\n// The next turn, shown on top of the other pages when it is close.\nvoid drawBanner() {\n  s.fillRect(0, 0, 320, 44, BLUE);\n  turnArrow(26, 22, 20, WHITE);\n  text(turnWords(), 56, 30, &FreeSansBold12pt7b, WHITE);\n  text(metres(ride.toTurn), 308, 30, &FreeSansBold12pt7b, WHITE, RIGHT);\n}\nbool askOff = false;  // true while the button is being held\nvoid drawPage() {\n  if (askOff) {\n    text(\"Keep holding\", 160, 112, &FreeSansBold12pt7b, INK, CENTRE);\n    text(\"to switch off\", 160, 140, &FreeSansBold12pt7b, INK, CENTRE);\n    return;\n  }\n  bool showPhone = linked();\n  if (pages[page].needsPhone && !showPhone) drawLost();\n  else pages[page].draw();\n  if (page > 1 && showPhone && !ride.arrived && ride.toTurn <= ALERT_M) drawBanner();\n  drawTabs();\n}\n\n// Remembers a tap until loop() is ready for it. draw() also calls this between\n// strips, so a quick tap is not missed while the picture is being sent.\nbool tapWaiting = false;\nTS_Point tapRaw;\nvoid watchTouch() {\n  static bool wasDown = false;\n  static uint32_t lastTap = 0;\n  bool down = touch.touched();\n  if (down && !wasDown && millis() - lastTap > 150) {\n    lastTap = millis();\n    tapRaw = touch.getPoint();\n    tapWaiting = true;\n  }\n  wasDown = down;\n}\n\n// Same idea for the button on the case. It joins its pin to GND when pressed.\nbool pressWaiting = false;\nuint32_t downSince = 0;  // 0 = not being pressed\nbool buttonDown() { return digitalRead(BUTTON_PIN) == LOW; }\nvoid watchButton() {\n  if (buttonDown()) {\n    if (!downSince) downSince = millis();\n  } else if (downSince) {\n    uint32_t held = millis() - downSince;\n    if (held > 30 && held < HOLD_MS) pressWaiting = true;  // under 30 ms is only a contact bouncing\n    downSince = 0;\n  }\n}\n\n// Sending pixels to the screen is slow, so unchanged strips are skipped.\nuint32_t sent[240 / STRIP_H];\nvoid draw() {\n  for (int i = 0; i < 240 / STRIP_H; i++) {\n    watchTouch();\n    watchButton();\n    s.top = i * STRIP_H;\n    s.fillRect(0, 0, 320, 240, BG);\n    drawPage();\n    uint32_t sum = 2166136261u;\n    for (uint16_t p : s.pixels) sum = (sum ^ p) * 16777619u;\n    if (sum == sent[i]) continue;\n    sent[i] = sum;\n    tft.drawRGBBitmap(0, s.top, s.pixels, 320, STRIP_H);\n  }\n}\n\n// ---------- Screen and power ----------\n// With the screen off, the ride and phone link carry on.\nbool screenOn = true;\nvoid setScreen(bool on) {\n  screenOn = on;\n  Serial.println(on ? \"Screen on\" : \"Screen off\");\n  if (on) {\n    tft.sendCommand(ILI9341_DISPON);\n    memset(sent, 0, sizeof(sent));   // forget the old picture, so all of it is sent\n    draw();\n    digitalWrite(LIGHT_PIN, LOW);    // LOW lets the transistor feed the backlight\n  } else {\n    digitalWrite(LIGHT_PIN, HIGH);\n    tft.fillScreen(0);\n    tft.sendCommand(ILI9341_DISPOFF);\n  }\n}\n\n// Off means deep sleep: the chip stops, and the button starts it again.\nvoid switchOff() {\n  askOff = false;\n  saveSettings();\n  setScreen(false);\n  Serial.println(\"Switched off\");\n  while (buttonDown()) delay(10);    // or the held button would wake it at once\n  delay(50);\n  if (SIMULATOR) {                   // the simulator only pretends to sleep\n    while (!buttonDown()) delay(10);\n    while (buttonDown()) delay(10);\n    setScreen(true);\n  } else {\n    tft.sendCommand(ILI9341_SLPIN);\n    esp_deep_sleep_enable_gpio_wakeup(1ULL << BUTTON_PIN, ESP_GPIO_WAKEUP_GPIO_LOW);\n    esp_deep_sleep_start();\n  }\n  downSince = 0;\n  pressWaiting = false;\n}\n\nvoid handleButton() {\n  uint32_t held = downSince ? millis() - downSince : 0;\n  if (held >= HOLD_MS) { switchOff(); return; }\n  askOff = held > 600;\n  if (pressWaiting) { pressWaiting = false; setScreen(!screenOn); }\n}\n\nvoid handleTap() {\n  if (!tapWaiting) return;\n  tapWaiting = false;\n  if (!screenOn) { setScreen(true); return; }  // the first tap only wakes the screen\n  int across = SIMULATOR ? tapRaw.y : tapRaw.x;\n  int down = SIMULATOR ? tapRaw.x : tapRaw.y;\n  int x = constrain(map(across, RAW_LEFT, RAW_RIGHT, 0, 319), 0, 319);\n  int y = constrain(map(down, RAW_TOP, RAW_BOTTOM, 0, 239), 0, 239);\n  if (y >= TAB_Y) page = x / TAB_W;\n  else if (linked() || !pages[page].needsPhone) pages[page].tap(x, y);\n  Serial.printf(\"raw %d,%d  screen %d,%d  page %d  song %d  playing %d  limit %d  day %d\\n\", tapRaw.x, tapRaw.y, x, y, page, song, playing, limitKmh, dayMode);\n}\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(LIGHT_PIN, OUTPUT);\n  digitalWrite(LIGHT_PIN, HIGH);  // backlight stays off until there is a picture\n  pinMode(BUTTON_PIN, INPUT_PULLUP);\n  loadSettings();\n  setColours();\n  SPI.begin(SCK_PIN, MISO_PIN, MOSI_PIN);\n  tft.begin();\n  tft.setRotation(1);\n  touch.begin();\n  touch.setRotation(1);\n  for (int i = 1; i < POINTS; i++)\n    startOf[i] = startOf[i - 1] + hypotf(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y);\n  restartRide();\n  setScreen(true);\n  while (buttonDown()) delay(10);  // the press that switched it on is not a new press\n  downSince = 0;\n  pressWaiting = false;\n  Serial.println(\"Motorcycle display ready (demo data)\");\n}\n\nvoid loop() {\n  static uint32_t last = millis(), drawn = 0;\n  watchTouch();                                      // 1. taps and the button\n  watchButton();\n  handleTap();\n  handleButton();\n  uint32_t now = millis();\n  float dt = min((now - last) / 1000.0f, 0.5f);      // seconds since last time\n  last = now;\n  if (Serial.available() && Serial.read() == 'b') demoPhoneOn = !demoPhoneOn;\n  if (demoPhoneOn) lastNews = now;                   // 2. demo data\n  updateRide(dt);\n  updateMusic(dt);\n  static float savedAt = sinceService;               // keep the distances every km\n  if (sinceService - savedAt >= 1) { savedAt = sinceService; saveSettings(); }\n  if (screenOn && now - drawn >= 100) { drawn = now; draw(); }   // 3. picture\n  delay(5);\n}\n"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "tft",
+      "metadataId": "pro-ili9341-touch",
+      "x": 80,
+      "y": 20,
+      "properties": {
+        "rotation": 90
+      }
+    },
+    {
+      "id": "power",
+      "metadataId": "pushbutton",
+      "x": 420,
+      "y": 400,
+      "properties": {
+        "color": "red"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w0",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "3V3.2",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "VCC",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#ff0000"
+    },
+    {
+      "id": "w1",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "GND.1",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "GND",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#000000"
+    },
+    {
+      "id": "w2",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "7",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "CS",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#00aaff"
+    },
+    {
+      "id": "w3",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "10",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "RST",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#cc0000"
+    },
+    {
+      "id": "w4",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "3",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "D/C",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#00cc00"
+    },
+    {
+      "id": "w5",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "6",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "MOSI",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#ff8800"
+    },
+    {
+      "id": "w6",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "4",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "SCK",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#ffdd00"
+    },
+    {
+      "id": "w7",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "3V3.1",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "LED",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#ffffff"
+    },
+    {
+      "id": "w8",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "5",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "MISO",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#ffaa44"
+    },
+    {
+      "id": "w9",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "4",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "T_CLK",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#ffdd00"
+    },
+    {
+      "id": "w10",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "1",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "T_CS",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#bb66ff"
+    },
+    {
+      "id": "w11",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "6",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "T_DIN",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#ff8800"
+    },
+    {
+      "id": "w12",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "5",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "tft",
+        "pinName": "T_DO",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#ffaa44"
+    },
+    {
+      "id": "w13",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "0",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "power",
+        "pinName": "1.l",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#22ccaa"
+    },
+    {
+      "id": "w14",
+      "start": {
+        "componentId": "esp32-c3",
+        "pinName": "GND.1",
+        "x": 0,
+        "y": 0
+      },
+      "end": {
+        "componentId": "power",
+        "pinName": "2.l",
+        "x": 0,
+        "y": 0
+      },
+      "waypoints": [],
+      "color": "#000000"
+    }
+  ],
+  "activeBoardId": "esp32-c3"
+}

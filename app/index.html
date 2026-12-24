@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bike log</title>
+<meta name="claude:search" content="A motorcycle logbook for a phone. Log rides, fill-ups and part changes, and see fuel use in km per litre, range left and which parts are due by distance or date. Opens on a mechanical odometer over a dark band, with blue accents. A vehicle maintenance tracker, fuel diary and service reminder.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1 id="bike-name">Bike log</h1>
+    <button id="settings" class="quiet" hidden>Edit bike</button>
+    <div id="odometer" role="img" aria-label="Odometer" hidden></div>
+  </div>
+</header>
+<p id="status" role="status" hidden></p>
+<main class="wrap" id="view"><p class="soft">Loading your log</p></main>
+<nav id="tabs" aria-label="Sections" hidden></nav>
+<dialog id="sheet" aria-labelledby="sheet-title"><form id="form" novalidate></form></dialog>
+<div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
+<script src="logic.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

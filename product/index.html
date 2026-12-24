@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finished display in 3D</title>
+<meta name="claude:search" content="A 3D product view of the finished motorcycle navigation display on a plain light background. Drag to turn it, zoom in, jump to the front, back or side, switch the screen on and off, and compare silver, graphite and copper frames. The screen shows a working map with directions and speed.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#dcdcd8;color:#17181a;font:16px/24px Barlow,Arial,sans-serif}
+main{position:relative;height:100vh;height:100svh;min-height:520px;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}canvas:active{cursor:grabbing}
+header{position:absolute;left:32px;top:28px;pointer-events:none}
+h1{font-size:36px;line-height:40px;font-weight:500;margin:0}
+p{margin:4px 0 0;color:#4c4d50}
+footer{position:absolute;inset:auto 0 24px;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:center;padding:0 16px;pointer-events:none}
+.set{display:flex;gap:8px;pointer-events:auto}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #17181a33;background:#dcdcd8;color:inherit;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;transition:background-color 150ms,border-color 150ms}
+button:hover{border-color:#17181a}button[aria-pressed=true]{background:#17181a;color:#fff;border-color:#17181a}
+button:focus-visible,canvas:focus-visible{outline:3px solid #0a64d2;outline-offset:2px}
+i{width:18px;height:18px;border-radius:50%;border:1px solid #0004;background:var(--c)}
+#wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+@media(max-width:600px){header{left:16px;top:16px}h1{font-size:28px;line-height:32px}footer{gap:8px;bottom:16px}.set{gap:6px}button{padding:8px 11px;font-size:15px}}
+</style>
+</head>
+<body>
+<main>
+  <canvas id="view" tabindex="0" role="img" aria-label="The finished motorcycle display. Drag or use the arrow keys to turn it"></canvas>
+  <header><h1>Motorcycle display</h1><p id="size"></p></header>
+  <div id="wait">Loading the model</div>
+  <footer>
+    <div class="set" id="sides" role="group" aria-label="View"></div>
+    <div class="set" id="frames" role="group" aria-label="Frame colour"></div>
+    <div class="set"><button id="power">Turn screen off</button></div>
+  </footer>
+</main>
+<script src="case.js"></script>
+<script src="city.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+const $ = id => document.getElementById(id), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+let THREE, OrbitControls;
+try { THREE = await import('three'); ({OrbitControls} = await import('three/addons/controls/OrbitControls.js')); } catch { $('wait').textContent = 'The 3D library could not load. Check your connection and reload.'; throw new Error('three.js did not load'); }
+await Promise.all(['400', '600'].map(w => document.fonts.load(w+' 20px Barlow'))).catch(() => {});
+const c = CASE, DEEP = depth(); $('size').textContent = `2.8 inch touchscreen, ${c.w} × ${c.h} × ${DEEP} mm`;
+
+/* ---------- What the screen shows: the start of a sample ride from Bandstand ---------- */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+for (const r of CITY.routes) {
+  r.cum = [0];
+  for (let i = 2; i < r.pts.length; i += 2) r.cum.push(r.cum.at(-1) + Math.hypot(r.pts[i]-r.pts[i-2], r.pts[i+1]-r.pts[i-1]));
+  const f = r.len/r.cum.at(-1); r.cum = r.cum.map(v => v*f);
+  r.times = [[0, r.min], ...r.steps.slice(0, -1).map(s => [s.d, s.min]), [r.len, 0]];
+  // Sample red lights: roughly one a kilometre, never on top of a turn
+  r.stops = []; for (let d = 1500; d < r.len-400; d += 900+(d*7919 % 700)) if (r.steps.every(s => Math.abs(s.at-d) > 90)) r.stops.push(d);
+}
+let route = 0, d = 470, v = 11.7, heading = 0;
+const trip = () => CITY.routes[route];
+const at = (r, d) => { d = clamp(d, 0, r.len); let a = 0, b = r.cum.length-1; while (b-a > 1) { const m = a+b >> 1; r.cum[m] <= d ? a = m : b = m; }
+  const f = (d-r.cum[a])/((r.cum[b]-r.cum[a]) || 1), i = a*2; return [r.pts[i]+(r.pts[i+2]-r.pts[i])*f, r.pts[i+1]+(r.pts[i+3]-r.pts[i+1])*f]; };
+const facing = d => { const a = at(trip(), Math.min(d, trip().len-12)-5), b = at(trip(), Math.min(d, trip().len-12)+12); return Math.atan2(b[0]-a[0], -(b[1]-a[1])); };
+const level = () => trip().seg.find(s => d < s[2])?.[0] ?? 0;
+const next = () => trip().steps.find(s => s.at > d+2) || trip().steps.at(-1);
+const left = () => { const T = trip().times; for (let i = 1; i < T.length; i++) if (d <= T[i][0]) { const [a, x] = T[i-1], [b, y] = T[i]; return x+(y-x)*(d-a)/((b-a) || 1); } return 0; };
+const night = {land: '#0b0f14', sea: '#0c2136', street: '#2f3c49', main: '#4b5c6d', done: '#566270', route: ['#50aaff', '#ffb020', '#ff6257']};
+const land = new Path2D(CITY.land), BLUE = '#0a64d2';
+const roads = CITY.roads.split('M').slice(1).map(s => { const n = s.match(/-?\d+/g).map(Number); let x = n[0], y = n[1], b = [x, y, x, y]; for (let i = 2; i < n.length; i += 2) { x += n[i]; y += n[i+1]; b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; } return {b, p: new Path2D('M'+s)}; });
+const tiles = Object.entries(CITY.tiles).map(([k, p]) => { const [x, y] = k.split(',').map(Number); return {x: (x+.5)*CITY.tile, y: (y+.5)*CITY.tile, p: new Path2D(p)}; });
+function drawRoute(g, r, a, b) { const p = at(r, a), q = at(r, b); g.beginPath(); g.moveTo(...p); for (let i = 0; i < r.cum.length; i++) if (r.cum[i] > a && r.cum[i] < b) g.lineTo(r.pts[i*2], r.pts[i*2+1]); g.lineTo(...q); g.stroke(); }
+function map(g, cx, cy, s, reach) {
+  const [x, y] = at(trip(), d), r = trip();
+  g.save(); g.fillStyle = night.sea; g.fillRect(-50, -50, 900, 900); g.translate(cx, cy); g.scale(s, s); g.rotate(-heading); g.translate(-x, -y);
+  g.lineJoin = g.lineCap = 'round'; g.fillStyle = night.land; g.fill(land);
+  g.strokeStyle = night.street; g.lineWidth = 5/s; for (const t of tiles) if (Math.hypot(t.x-x, t.y-y) < reach+650) g.stroke(t.p);
+  g.strokeStyle = night.main; g.lineWidth = 8/s; for (const {b, p} of roads) if (b[0] < x+reach && b[2] > x-reach && b[1] < y+reach && b[3] > y-reach) g.stroke(p);
+  const a = Math.max(0, d-reach), z = Math.min(r.len, d+reach*2.2);
+  g.strokeStyle = night.land; g.lineWidth = 14/s; drawRoute(g, r, a, z); g.lineWidth = 9.5/s; g.strokeStyle = night.done; drawRoute(g, r, a, d);
+  g.lineCap = 'butt'; for (const [l, from, to] of r.seg) if (to > d && from < z) { g.strokeStyle = night.route[l]; drawRoute(g, r, Math.max(d, from), Math.min(z, to)); }
+  g.restore();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 15, 0, 7); g.fill(); g.fillStyle = BLUE; g.fill(new Path2D(`M${cx} ${cy-10}L${cx+8} ${cy+8} ${cx} ${cy+4} ${cx-8} ${cy+8}Z`));
+}
+const text = (g, s, x, y, size, o = {}) => { g.font = `${o.w || 600} ${size}px Barlow, Arial`; g.textAlign = o.a || 'left'; g.fillStyle = o.c || '#fff'; g.fillText(s, x, y); };
+const box = (g, x, y, w, h, c, r = 12) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+function arrow(g, x, y, s, hole) {
+  const k = next().k; g.save(); g.translate(x, y); g.scale(/^left|slightL/.test(k) ? -s : s, s); g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 17; g.lineCap = g.lineJoin = 'round';
+  const head = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); g.fill(new Path2D('M-24 0L0-34 24 0Z')); g.restore(); }, line = p => g.stroke(new Path2D(p));
+  if (k === 'arrive') { g.fill(new Path2D('M0 46C-24 14-32 2-32-12A32 32 0 0 1 32-12C32 2 24 14 0 46Z')); g.fillStyle = hole; g.beginPath(); g.arc(0, -12, 12, 0, 7); g.fill(); }
+  else if (k === 'round') { line('M-4 46V26M-4 26A21 21 0 1 1 15 0'); head(20, 0, Math.PI/2); }
+  else if (k.startsWith('slight')) { line('M-12 46V16L10-8'); head(8, -6, .73); }
+  else { line('M-20 46V3H12'); head(12, 3, Math.PI/2); }
+  g.restore();
+}
+const gap = () => { const m = next().at-d; return m < 15 ? 'Now' : m < 1000 ? Math.max(10, Math.round(m/10)*10)+' m' : (m/1000).toFixed(1)+' km'; };
+const zoom = () => clamp(62/Math.max(60, next().at-d), .2, .42);
+let near = .25;
+const strip = (g, x, y, w, h) => { const r = trip(), q = w/(r.len-d); for (const [l, a, b] of r.seg) if (b > d) { g.fillStyle = night.route[l]; g.fillRect(x+(Math.max(a, d)-d)*q, y, (b-Math.max(a, d))*q+.3, h); } };
+function sheet(w, h, k) { const c = document.createElement('canvas'); c.width = w*k; c.height = h*k; const g = c.getContext('2d'); return {c, g, k, w, h}; }
+const lcd = sheet(320, 240, 4);
+function drawLcd() {
+  const g = lcd.g; g.setTransform(lcd.k, 0, 0, lcd.k, 0, 0);
+  map(g, 172, 160, near, 230/near);
+  box(g, 8, 8, 304, 64, BLUE); arrow(g, 42, 37, .5, BLUE); text(g, gap(), 78, 40, 32); text(g, next().road, 78, 62, 18, {w: 400});
+  // Speed sits on the map, clear of the road ahead
+  box(g, 8, 122, 66, 54, '#1b222b'); text(g, Math.round(v*3.6), 41, 151, 30, {a: 'center'}); text(g, 'km/h', 41, 169, 15, {a: 'center', w: 400, c: '#c3ccd6'});
+  box(g, 8, 184, 52, 48, '#1b222b'); g.fillStyle = '#fff'; g.fill(new Path2D('M24 198h8v8h-8zM36 198h8v8h-8zM24 210h8v8h-8zM36 210h8v8h-8z'));
+  box(g, 68, 184, 184, 48, '#1b222b'); text(g, Math.max(1, Math.round(left()))+' min', 82, 212, 23); text(g, ['Clear', 'Slow', 'Heavy'][level()], 238, 211, 18, {a: 'right', c: night.route[level()]}); strip(g, 82, 221, 156, 4);
+  box(g, 260, 184, 52, 48, '#1b222b'); g.save(); g.translate(286, 208); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke(new Path2D('M0 12V4C0-2-8-2-8-10M0 4C0-2 8-2 8-10')); g.fill(new Path2D('M-13-8L-8-14-3-8ZM3-8L8-14 13-8Z')); g.restore();
+}
+heading = facing(d); near = zoom();
+
+/* ---------- Studio ---------- */
+const view = $('view'), gl = new THREE.WebGLRenderer({canvas: view, antialias: true, alpha: true});
+gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 20, 2000), V = (x, y, z) => new THREE.Vector3(x, y, z);
+const studio = front => { // Large soft lights around the product give the metal and gloss something to reflect
+  const e = new THREE.Scene(); e.background = new THREE.Color('#8d8f93');
+  const panel = (k, w, h, x, y, z, col = '#ffffff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide})); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
+  panel(7, 26, 10, 0, 26, 4); panel(5, 7, 26, -28, 6, 10); panel(3.5, 5, 26, 28, 4, 2); panel(3, 22, 5, 4, 12, -28); panel(.12, 60, 30, 0, -24, 8); panel(front, 26, 26, 6, -2, 32); panel(front < 1 ? 2.2 : 1.5, 5, 50, 20, -6, 30);
+  return new THREE.PMREMGenerator(gl).fromScene(e, .02).texture;
+};
+scene.environment = studio(.1); const bright = studio(1.7);   // The frame sees a brighter room, so it reads as metal from the front
+const key = new THREE.DirectionalLight('#fff', 1.6); key.position.set(-120, 220, 180); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, {left: -100, right: 100, top: 100, bottom: -100, near: 10, far: 600}); key.shadow.normalBias = .3; key.shadow.radius = 4; scene.add(key);
+const M = (color, metalness, roughness, o = {}) => new THREE.MeshPhysicalMaterial({color, metalness, roughness, ...o});
+const FRAMES = {Silver: '#c9ccd0', Graphite: '#4b4e54', Copper: '#c07f5c'};
+const metal = M(FRAMES.Silver, 1, .24, {envMap: bright}), gloss = M('#050506', 0, .3, {specularIntensity: .3, clearcoat: 1, clearcoatRoughness: .03}), matte = M('#1a1b1d', .1, .62), dark = M('#0b0b0c', .2, .5), screw = M('#8b8e93', 1, .3), rubber = M('#111112', 0, .8);
+const body = new THREE.Group(); scene.add(body);
+const mesh = (geo, mat, x = 0, y = 0, z = 0, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+const rounded = (S, w, h, r, x = 0, y = 0) => { const s = new S(), a = w/2, b = h/2; s.moveTo(x-a+r, y-b); s.lineTo(x+a-r, y-b); s.absarc(x+a-r, y-b+r, r, -Math.PI/2, 0); s.lineTo(x+a, y+b-r); s.absarc(x+a-r, y+b-r, r, 0, Math.PI/2); s.lineTo(x-a+r, y+b); s.absarc(x-a+r, y+b-r, r, Math.PI/2, Math.PI); s.lineTo(x-a, y-b+r); s.absarc(x-a+r, y-b+r, r, Math.PI, Math.PI*1.5); return s; };
+const round = (S, x, y, r) => { const s = new S(); s.absarc(x, y, r, 0, Math.PI*2); return s; };
+// A sheet with softened edges. The outline is drawn smaller by the bevel, so the finished size is exact
+const sheetOf = (w, h, r, t, bevel, holes = []) => { const s = rounded(THREE.Shape, w-2*bevel, h-2*bevel, r-bevel); s.holes = holes; const g = new THREE.ExtrudeGeometry(s, {depth: t-2*bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 32}); g.translate(0, 0, bevel); return g; };
+const MID = DEEP/2, FACE = MID, B = .35, plateZ = MID-c.front;
+
+mesh(sheetOf(c.w, c.h, c.r, c.sheet-.15, .5), matte, 0, 0, -MID);                                  // back plate
+mesh(sheetOf(c.w-1, c.h-1, c.r-.5, 1, .1), dark, 0, 0, -MID+c.sheet-.5);                           // shadow gap
+mesh(sheetOf(c.w, c.h, c.r, DEEP-c.front-c.sheet-.15, .6), metal, 0, 0, -MID+c.sheet+.15);         // frame
+mesh(sheetOf(c.w-2*c.lip, c.h-2*c.lip, c.r-c.lip, c.front, B, [rounded(THREE.Path, c.winW+2*B, c.winH+2*B, c.winR+B, c.cavX), round(THREE.Path, c.btnX, 0, c.btnCap/2+.55+B)]), gloss, 0, 0, plateZ);
+// Screen behind the opening, with a clear film over it
+const flat = (w, h) => new THREE.PlaneGeometry(w, h), tex = k => { const t = new THREE.CanvasTexture(k); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = gl.capabilities.getMaxAnisotropy(); return t; };
+mesh(flat(c.winW+1, c.winH+1), M('#030304', 0, .4), c.cavX, 0, plateZ+.1);
+const picture = tex(lcd.c), glow = new THREE.MeshBasicMaterial({map: picture, toneMapped: false}), panel = mesh(flat(57.6, 43.2), glow, c.cavX, 0, plateZ+.35); panel.castShadow = panel.receiveShadow = false;
+const film = mesh(flat(c.winW, c.winH), M('#000', 0, .04, {transparent: true, opacity: .06, depthWrite: false}), c.cavX, 0, FACE-.7); film.castShadow = film.receiveShadow = false;
+// Power button: gloss cap, thin ring in the frame colour
+const button = new THREE.Group(); button.position.set(c.btnX, 0, FACE); body.add(button);
+mesh(new THREE.CylinderGeometry(c.btnCap/2+.7, c.btnCap/2+.7, 1.5, 96), dark, 0, 0, -1.2, button).rotation.x = Math.PI/2;
+mesh(new THREE.TorusGeometry(c.btnCap/2+.5, .32, 20, 128), metal, 0, 0, 0, button);
+const press = new THREE.Group(); button.add(press);
+mesh(new THREE.LatheGeometry([[0, .75], [5, .7], [5.7, .6], [6.1, .3], [6.2, -.1], [6.2, -1.4]].map(q => new THREE.Vector2(...q)).reverse(), 96), gloss, 0, 0, 0, press).rotation.x = Math.PI/2;
+{ const s = sheet(64, 64, 6), g = s.g; g.scale(6, 6); g.translate(32, 34); g.strokeStyle = '#f4f4f2'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.arc(0, 0, 16, -Math.PI/2+.62, Math.PI*1.5-.62); g.moveTo(0, -20); g.lineTo(0, -5); g.stroke(); mesh(flat(8, 8), new THREE.MeshBasicMaterial({map: tex(s.c), transparent: true, toneMapped: false}), 0, 0, .78, press).castShadow = false; }
+// Back: four case screws and the four AMPS mount bolts
+const bolt = (x, y, r) => { const g = new THREE.Group(); g.position.set(x, y, -MID); g.rotation.x = -Math.PI/2; body.add(g); const k = r*.52; mesh(new THREE.LatheGeometry([[r, 0], [r, .55], [r*.94, .95], [r*.6, 1.25], [k, 1.3], [k, .2], [0, .2]].map(q => new THREE.Vector2(...q)), 64), screw, 0, 0, 0, g); mesh(new THREE.TorusGeometry(r+.25, .25, 12, 64), dark, 0, 0, 0, g).rotation.x = Math.PI/2; const hex = mesh(new THREE.CylinderGeometry(k, k, 1.02, 6), dark, 0, .72, 0, g); hex.castShadow = false; };
+for (const [x, y] of corners(c.screwX, c.screwY)) bolt(x, y, 2.9);
+for (const [x, y] of corners(c.mountX, c.mountY)) bolt(x, y, 4.4);
+// Cable with a strain relief, then a USB plug
+const cz = -MID+c.sheet+1.65, boot = mesh(new THREE.LatheGeometry([[0, 0], [2.4, 0], [3.2, .4], [3.2, 2.4], [2.6, 3.2], [2.6, 4.4], [2.9, 4.8], [2.9, 5.8], [2.4, 6.4], [2.4, 7.6], [2.6, 8], [2.6, 9], [1.9, 10], [0, 10]].map(q => new THREE.Vector2(q[0]*.8, -q[1])), 48), rubber, c.cableX, -c.h/2+.4, cz); boot.material = rubber.clone(); boot.material.side = THREE.DoubleSide;
+const path = new THREE.CatmullRomCurve3([V(c.cableX, -c.h/2-6, cz), V(c.cableX, -c.h/2-10, cz), V(c.cableX, -c.h/2-13, cz-5), V(c.cableX, -c.h/2-12, cz-20), V(c.cableX, -c.h/2-11, cz-34)]);
+mesh(new THREE.TubeGeometry(path, 120, 1.55, 24), rubber);
+{ const g = new THREE.Group(), dir = path.getTangent(1); g.position.copy(path.getPoint(1)); g.quaternion.setFromUnitVectors(V(0, 0, 1), dir); body.add(g); mesh(sheetOf(12, 6.4, 1.6, 20, .7), rubber, 0, 0, 0, g); mesh(sheetOf(12, 4.5, .5, 12, .12), screw, 0, 0, 19.500, g); }
+
+/* ---------- Views and controls ---------- */
+const control = new OrbitControls(cam, view); Object.assign(control, {enablePan: false, enableDamping: !still, dampingFactor: .08, rotateSpeed: .8, minPolarAngle: .25, maxPolarAngle: 2.7});
+const VIEWS = {Angle: [-.52, .3], Front: [0, 0], Back: [Math.PI, 0], Side: [Math.PI/2, 0]};
+let side = 'Angle', goal = null, dist = 400, on = true, down = 0;
+const place = (a, up) => V(Math.sin(a)*Math.cos(up), Math.sin(up), Math.cos(a)*Math.cos(up)).multiplyScalar(dist);
+function layout() {
+  const w = view.clientWidth, h = view.clientHeight, small = w < 600, tan = Math.tan(cam.fov*Math.PI/360), foot = document.querySelector('footer').offsetHeight;
+  gl.setPixelRatio(Math.min(2, devicePixelRatio)); gl.setSize(w, h, false); cam.aspect = w/h;
+  const old = dist; dist = Math.max(c.w*(small ? 1.16 : 1.6)/(2*tan*cam.aspect), c.h*1.75/(2*tan*Math.max(.4, 1-(foot+110)/h))); control.minDistance = dist*.45; control.maxDistance = dist*1.5;
+  cam.position.multiplyScalar(dist/old); cam.setViewOffset(w, h, 0, (foot-40)/2, w, h);
+}
+const pick = (id, items, live, act) => { $(id).innerHTML = items.map(n => `<button id="${id}-${n}">${id === 'frames' ? `<i style="--c:${FRAMES[n]}"></i>` : ''}${n}</button>`).join(''); const mark = () => items.forEach(n => $(id+'-'+n).setAttribute('aria-pressed', n === live())); items.forEach(n => { $(id+'-'+n).onclick = () => { act(n); mark(); }; }); mark(); return mark; };
+let frame = 'Silver'; pick('frames', Object.keys(FRAMES), () => frame, n => { frame = n; metal.color.set(FRAMES[n]); });
+const markSide = pick('sides', Object.keys(VIEWS), () => side, n => { side = n; goal = VIEWS[n]; if (still) { cam.position.copy(place(...goal)); goal = null; } });
+control.addEventListener('start', () => { goal = null; side = ''; markSide(); });
+const toggle = () => { on = !on; down = .16; glow.color.set(on ? '#fff' : '#000'); $('power').textContent = on ? 'Turn screen off' : 'Turn screen on'; }; $('power').onclick = toggle;
+{ // The button on the model works too. A drag is not a press
+  const ray = new THREE.Raycaster(), hit = e => { const r = view.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1, 1-(e.clientY-r.top)/r.height*2), cam); const f = ray.intersectObject(body, true)[0]; let o = f?.object; while (o && o !== button) o = o.parent; return !!o; };
+  let from = null; view.addEventListener('pointerdown', e => { from = [e.clientX, e.clientY]; }); view.addEventListener('pointerup', e => { if (from && Math.hypot(e.clientX-from[0], e.clientY-from[1]) < 6 && hit(e)) toggle(); from = null; });
+  view.addEventListener('pointermove', e => { if (!e.buttons) view.style.cursor = hit(e) ? 'pointer' : ''; });
+}
+view.addEventListener('keydown', e => { const k = {ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .12], ArrowDown: [0, -.12]}[e.key]; if (!k) return; e.preventDefault(); goal = null; side = ''; markSide(); const s = new THREE.Spherical().setFromVector3(cam.position); s.theta += k[0]; s.phi = clamp(s.phi-k[1], .25, 2.7); cam.position.setFromSpherical(s); });
+cam.position.copy(place(...VIEWS.Angle)); new ResizeObserver(layout).observe(view); layout(); drawLcd(); picture.needsUpdate = true;
+let last = performance.now(), painted = 0;
+function loop(now) {
+  const dt = Math.min(.05, (now-last)/1000); last = now;
+  if (!still && on) { d += v*dt; if (d > trip().len-20) d = 470; const want = facing(d), diff = Math.atan2(Math.sin(want-heading), Math.cos(want-heading)); heading += diff*(1-Math.exp(-dt*2.2)); near += (zoom()-near)*(1-Math.exp(-dt*1.6)); if (now-painted > 33) { painted = now; drawLcd(); picture.needsUpdate = true; } }
+  if (goal) { const s = new THREE.Spherical().setFromVector3(cam.position), k = 1-Math.exp(-dt*6), turn = Math.atan2(Math.sin(goal[0]-s.theta), Math.cos(goal[0]-s.theta)), rise = Math.PI/2-goal[1]-s.phi; s.theta += turn*k; s.phi += rise*k; s.radius += (dist-s.radius)*k; cam.position.setFromSpherical(s); if (Math.abs(turn)+Math.abs(rise) < .001) goal = null; }
+  down = Math.max(0, down-dt); press.position.z = down ? -.5 : 0;
+  control.update(); gl.render(scene, cam); requestAnimationFrame(loop);
+}
+$('wait').remove(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

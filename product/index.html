@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Finished display in 3D</title>
-<meta name="claude:search" content="A 3D product view of the finished motorcycle navigation display on a plain light background. Drag to turn it, zoom in, jump to the front, back or side, switch the screen on and off, and compare silver, graphite and copper frames. The screen shows a working map with directions and speed.">
+<title>Motorcycle display in 3D</title>
+<meta name="description" content="The finished motorcycle display in 3D. Turn it, change the frame colour and switch the screen off.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light}
@@ -12,17 +12,17 @@
 body{margin:0;background:#dcdcd8;color:#17181a;font:16px/24px Barlow,Arial,sans-serif}
 main{position:relative;height:100vh;height:100svh;min-height:520px;overflow:hidden}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}canvas:active{cursor:grabbing}
-header{position:absolute;left:32px;top:28px;pointer-events:none}
+header{position:absolute;left:32px;top:32px;pointer-events:none}
 h1{font-size:36px;line-height:40px;font-weight:500;margin:0}
 p{margin:4px 0 0;color:#4c4d50}
 footer{position:absolute;inset:auto 0 24px;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:center;padding:0 16px;pointer-events:none}
 .set{display:flex;gap:8px;pointer-events:auto}
-button{font:inherit;font-weight:600;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #17181a33;background:#dcdcd8;color:inherit;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;transition:background-color 150ms,border-color 150ms}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid #17181a33;background:#dcdcd8;color:inherit;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;transition:background-color 150ms,border-color 150ms}
 button:hover{border-color:#17181a}button[aria-pressed=true]{background:#17181a;color:#fff;border-color:#17181a}
 button:focus-visible,canvas:focus-visible{outline:3px solid #0a64d2;outline-offset:2px}
 i{width:18px;height:18px;border-radius:50%;border:1px solid #0004;background:var(--c)}
 #wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
-@media(max-width:600px){header{left:16px;top:16px}h1{font-size:28px;line-height:32px}footer{gap:8px;bottom:16px}.set{gap:6px}button{padding:8px 11px;font-size:15px}}
+@media(max-width:600px){header{left:16px;top:16px}h1{font-size:28px;line-height:32px}footer{gap:8px;bottom:16px}.set{gap:4px}button{padding:8px 12px;font-size:15px}}
 </style>
 </head>
 <body>

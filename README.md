@@ -6,6 +6,8 @@ A 2.8 inch touchscreen for a motorcycle that shows directions, music and ride in
 
 ![The 2D model: display beside a linked phone](images/display.png)
 
+**[Run the code on Velxio](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a)** · [Read the code](moto-nav/moto-nav.ino) · [Build guide](build-guide.md) · [Changelog](CHANGELOG.md)
+
 ## 2D model
 
 Download this repo and open `casing/index.html` in a browser to use it. You can tap through the screens, press the power button, change the frame colour and take the display apart.
@@ -45,6 +47,7 @@ Before uploading to a real board, set `SIMULATOR` to `false` in `moto-nav.ino`. 
 | `app/` | An early phone app for fuel, parts and service records. On hold |
 | `bike-nav.ino`, `model/` | The first version, made for a different board. Kept for reference |
 | `images/` | Pictures of the 2D model |
+| `CHANGELOG.md` | What changed, with a separate list for each part |
 | `build-guide.md` | Parts, wiring, build steps, later features and practice tasks |
 
 The `product/` and `ride/` pages load Three.js from the internet. If a browser won't run them straight from the folder, serve the folder with any local web server.

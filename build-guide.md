@@ -2,7 +2,7 @@
 
 A 2.8 inch touchscreen for a motorcycle that shows directions, music and ride information, powered from the bike's USB port. The electronics cost about ₹1,150–1,450. The code runs in the Velxio simulator with sample data. Nothing has been built yet, so the Bluetooth link, the case and outdoor use are still untested.
 
-The [2D design page](https://claude.ai/artifact/EDDjjtHRjVouwdxtuKPV4M) shows the finished look and all sizes. The case is ready to 3D print from the files listed at the end.
+The [2D design page](casing/index.html) shows the finished look and all sizes. The case is ready to 3D print from the files listed at the end.
 
 ## What it does now
 
@@ -56,8 +56,8 @@ Prices were checked during planning in 2026 and will change.
 
 ### Stage 1: try it online
 
-1.  Open [Velxio's ESP32-C3 example](https://velxio.dev/example/c3-ili9341) and sign in.
-2.  Choose File, then open the project file moto-nav.vlx from the bike-nav/moto-nav folder on your computer.
+1.  Open the [Motorcycle display project on Velxio](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a) and sign in.
+2.  If the link doesn't work, open [Velxio's ESP32-C3 example](https://velxio.dev/example/c3-ili9341), choose File, then open moto-nav.vlx from the moto-nav folder.
 3.  Press Run and wait a minute or two for it to build.
 4.  Tap the corner button to see all screens. Press the red button, then hold it. In the Serial Monitor, type n to jump to the next turn, b to see the lost phone message, or t to see the drawing speed.
 

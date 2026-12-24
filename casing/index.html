@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Motorcycle display</title>
-<meta name="claude:search" content="The final 2D design of a low-cost motorcycle touchscreen. A gloss black front in a slim coloured metal-look frame, with a round power button and a working screen for navigation with traffic and route choice, music, ride, bike and settings. Shows the front, back and side, a linked phone, three frame colours, a dimensioned drawing, the layers to cut, parts and software. A product drawing and build sheet for an ESP32 gadget.">
+<meta name="description" content="2D model of a motorcycle touchscreen: every screen, the case sizes, and each layer inside.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f6f5,#141415);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#171717,#ededed);--soft:light-dark(#525252,#a8a8ad);--line:light-dark(#1717171f,#ededed24);--blue:light-dark(#0a63d8,#5aa9ff);--ease:cubic-bezier(.22,1,.36,1)}
@@ -552,11 +552,11 @@ list('hard', [
 ]);
 list('soft', [
   ['OpenStreetMap', 'The real roads in this design. Free to use with credit. It has no live traffic.', 'https://www.openstreetmap.org/copyright'],
-  ['Arduino IDE', 'The program you used with the Uno. Add ESP32 board support.', 'https://github.com/arduino/arduino-ide'],
+  ['Arduino IDE', 'Uploads the code to the board. Add ESP32 board support first.', 'https://github.com/arduino/arduino-ide'],
   ['Adafruit GFX and ILI9341', 'Draw the pages on the screen.', 'https://github.com/adafruit/Adafruit_ILI9341'],
   ['XPT2046_Touchscreen', 'Reads your taps.', 'https://github.com/PaulStoffregen/XPT2046_Touchscreen'],
   ['Velxio', 'Runs the code on a simulated board in your browser.', 'https://velxio.dev/examples/c3-ili9341/'],
-  ['CatDrive', 'Android app and ESP32 code that send Google Maps directions over Bluetooth. Still to be tried with your Pixel 9a.', 'https://github.com/maisonsmd/esp32-google-maps'],
+  ['CatDrive', 'Android app and ESP32 code that send Google Maps directions over Bluetooth. Not tried with this display yet.', 'https://github.com/maisonsmd/esp32-google-maps'],
   ['ChronosESP32', 'Library for directions, music controls and notifications.', 'https://github.com/fbiego/chronos-esp32'],
   ['Inkscape and FreeCAD', 'Edit the flat layers, or turn them into printable parts.', 'https://github.com/FreeCAD/FreeCAD']
 ]);

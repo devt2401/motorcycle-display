@@ -4,13 +4,13 @@ A 2.8 inch touchscreen for a motorcycle that shows directions, music and ride in
 
 **Status:** the code runs in the Velxio simulator with sample data. Nothing has been built yet, so the phone link, the case and outdoor use are untested.
 
-![The 2D model: display beside a linked phone](images/display.png)
+[![The 2D model: display beside a linked phone](images/display.png)](https://devt2401.github.io/motorcycle-display/casing/)
 
-**[Run the code on Velxio](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a)** · [Read the code](moto-nav/moto-nav.ino) · [Build guide](build-guide.md) · [Changelog](CHANGELOG.md)
+**[Open the 2D model](https://devt2401.github.io/motorcycle-display/casing/)** · **[Run the code on Velxio](https://velxio.dev/project/af6da2a5-0477-4e1a-b1a1-70fcafb01b8a)** · [Read the code](moto-nav/moto-nav.ino) · [Build guide](build-guide.md) · [Changelog](CHANGELOG.md)
 
 ## 2D model
 
-Download this repo and open `casing/index.html` in a browser to use it. You can tap through the screens, press the power button, change the frame colour and take the display apart.
+[Open it in your browser](https://devt2401.github.io/motorcycle-display/casing/), or download this repo and open `casing/index.html`. You can tap through the screens, press the power button, change the frame colour and take the display apart.
 
 | Pulled apart | Cut through the middle |
 | :-: | :-: |
@@ -50,7 +50,7 @@ Before uploading to a real board, set `SIMULATOR` to `false` in `moto-nav.ino`. 
 | `CHANGELOG.md` | What changed, with a separate list for each part |
 | `build-guide.md` | Parts, wiring, build steps, later features and practice tasks |
 
-The `product/` and `ride/` pages load Three.js from the internet. If a browser won't run them straight from the folder, serve the folder with any local web server.
+The 3D pages are online too: [finished display](https://devt2401.github.io/motorcycle-display/product/) and [ride preview](https://devt2401.github.io/motorcycle-display/ride/). They load Three.js from the internet.
 
 ## Changing things
 

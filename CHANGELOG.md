@@ -14,6 +14,7 @@ The project was made on 22 December 2026 and put on GitHub on 24 December, so wo
 - This repo, with a README and ideas for other bike electronics
 - Changelogs for each part
 - Pictures of the 2D model, and links to the Velxio project
+- [Web page](https://devt2401.github.io/motorcycle-display/casing/) for using the 2D model without downloading it
 
 ## 22 December 2026
 

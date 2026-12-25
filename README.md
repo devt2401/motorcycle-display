@@ -1,6 +1,6 @@
 # Motorcycle display
 
-This is a 2.8 inch touchscreen that shows directions, music and ride information on a motorcycle. It runs on an ESP32-C3, takes power from the bike's USB port, and fits in a 3D-printed case of 119 × 64 × 17 mm.
+A 2.8 inch touchscreen that shows directions, music and ride information on a motorcycle. It runs on an ESP32-C3, takes power from the bike's USB port, and fits in a 3D-printed case of 119 × 64 × 17 mm.
 
 **Status:** the code runs in the Velxio simulator with sample data. Nothing has been built yet, so the phone link, the case and outdoor use are untested.
 

@@ -143,38 +143,6 @@ It would also cost more, use more power, start more slowly and make more heat. I
 
 Build the ESP32 version first. Move to a Pi only if you want the full Google Maps screen or cameras.
 
-## Learn the code
-
-These 21 videos are in learning order. They were chosen by title and channel, not watched in full.
-
-| Videos | Topic | Where you'll see it in moto-nav.ino |
-| :- | :- | :- |
-| [1](https://www.youtube.com/watch?v=6oCtmunfXB4), [2](https://www.youtube.com/watch?v=IzLD6f8cDHs) | The ESP32-C3 board | Pin numbers at the top |
-| [3](https://www.youtube.com/watch?v=BLrHTHUjPuw), [4](https://www.youtube.com/watch?v=YUqiPSJu8sI) | Variables, if and loops | loop() and drawMenu() |
-| [5](https://www.youtube.com/watch?v=JaQeOcQeP3k) | Functions | drawMusic() and tapMusic() |
-| [6](https://www.youtube.com/watch?v=qLAVgrEo2qw), [7](https://www.youtube.com/watch?v=oKXP1HZ8xIs) | Arrays and structs | songs[], Song and Ride |
-| [8](https://www.youtube.com/watch?v=BYKQ9rk0FEQ) | Timing with millis() | watchButton() and loop() |
-| [9](https://www.youtube.com/watch?v=slzcWKWCMBg), [10](https://www.youtube.com/watch?v=_8H2n0nDfd4) | Pointers, classes and objects | The pages[] list, tft and touch |
-| [11](https://www.youtube.com/watch?v=0nVNwozXsIc), [12](https://www.youtube.com/watch?v=4DtuOeeYHys), [13](https://www.youtube.com/watch?v=J209od-7Cxc), [14](https://www.youtube.com/watch?v=QZbgPHvLfGw) | Screen wiring, drawing and touch | setup(), the draw functions and handleTap() |
-| [15](https://www.youtube.com/watch?v=YOjgZUg_skU) | Deep sleep | switchOff() |
-| [16](https://www.youtube.com/watch?v=0Yvd_k0hbVs), [17](https://www.youtube.com/watch?v=bleMd7QEXfQ), [18](https://www.youtube.com/watch?v=qGODX6ALO_U) | Bluetooth and Google Maps directions | Not written yet |
-| [19](https://www.youtube.com/watch?v=700pc6zDfTg) | Offline maps | A later feature |
-| [20](https://www.youtube.com/watch?v=6rmErwU5E-k), [21](https://www.youtube.com/watch?v=wzGCh0NFeAs) | Soldering and case design | Stages 3 and 5 of the build |
-
-### Practice tasks
-
-Do these in Velxio, one at a time. Guess what will happen before you press Run.
-
-1.  **Change a value.** In updateRide(), change the 42 in usual\[\] to 70 and open the Ride page. The speed should turn red above the limit of 50.
-2.  **Change a list.** Add a fourth row to songs\[\]. You don't need to change SONGS, because the code counts the rows.
-3.  **Change a rule.** In changeSong(), make the previous button restart a song that has played for more than three seconds.
-4.  **Draw something.** In drawMusic(), show how many seconds of the song have played.
-5.  **Handle a tap.** Make a tap on the speed reset the ride.
-6.  **Build a page.** Write drawTimer() and tapTimer() for a stopwatch, add its name to PageName and a row to pages\[\], and open it from drawMenu() and tapMenu().
-7.  **Start from an empty file.** Make one button change the text on the screen, without copying. Then add a second page.
-
-When you can do the last two without help, you can write a new page for this project yourself. Bluetooth is harder, so leave it until then.
-
 ## Files
 
   - moto-nav/moto-nav.ino: the display code, with its road data in route.h
